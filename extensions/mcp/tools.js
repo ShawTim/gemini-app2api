@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NativeDirectProvider } from '../../src/native-provider.mjs';
 import { openDirectTurn as defaultOpenDirectTurn } from '../../src/gateway/native-transport.mjs';
+import { runNativeToolTurn } from '../../src/gateway/native-search-diagnostic.mjs';
 import { automaticRecoveryKind } from '../../src/gateway/automatic-recovery.mjs';
 import { MODEL_SPECS } from '../../src/openai-contract.mjs';
 import { createValidatedImageCache, decodeImageBytes, decodeImageDataUrl, MAX_IMAGE_BYTES } from '../../src/image-input.mjs';
@@ -390,6 +391,7 @@ export function createMcpToolHandlers({
           openTurn,
           ...(uploadImages ? { uploadImages } : {}),
           ...(deleteConversation ? { deleteConversation } : {}),
+          nativeToolRunner: runNativeToolTurn,
           blobCache: imageBlobCache,
           modelAlias: effectiveModel,
           allowAutoModel: effectiveModel === 'gemini-auto',
