@@ -104,7 +104,14 @@ test('unsupported image roles, details, file IDs and native search conflicts rej
   for (const detail of ['low', 'high', null, 1]) rejected(() => normalizeChatRequest({ messages: [user([image(url(PNG), detail)])] }), 'UNSUPPORTED_IMAGE_DETAIL');
   rejected(() => normalizeResponsesRequest({ input: [{ role: 'user', content: [{ type: 'input_image', file_id: 'file_fixture' }] }] }), 'UNSUPPORTED_PARAMETER');
   rejected(() => normalizeResponsesRequest({ input: [{ role: 'assistant', content: [{ type: 'input_image', image_url: url(PNG) }] }] }), 'UNSUPPORTED_IMAGE_ROLE');
-  rejected(() => normalizeChatRequest({ messages: [user()], native_search: true }), 'NATIVE_SEARCH_IMAGES_UNSUPPORTED');
+  // Static user images are supported on native_search (Chat + Responses), while native_youtube stays text-only.
+  const searchImgChat = normalizeChatRequest({ messages: [user()], native_search: true });
+  assert.equal(searchImgChat.native_search, true);
+  assert.match(buildCanonicalPrompt(searchImgChat).messages[0].content, /Google Search[\s\S]*image-1\.png/);
+  const searchImgResp = normalizeResponsesRequest({ input: [{ role: 'user', content: [{ type: 'input_text', text: 'check' }, { type: 'input_image', image_url: url(PNG) }] }], native_search: true });
+  assert.equal(searchImgResp.body.native_search, true);
+  assert.match(buildCanonicalPrompt(searchImgResp.body).messages[0].content, /Google Search[\s\S]*image-1\.png/);
+  rejected(() => normalizeChatRequest({ messages: [user([{ type: 'text', text: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, image()])], native_youtube: true }), 'NATIVE_YOUTUBE_IMAGES_UNSUPPORTED');
 });
 
 function inspectWire(frames, expected, mode = 3) {
@@ -139,6 +146,18 @@ test('native codec rejects invalid internal attachments instead of dropping them
   const request = buildClientGenerate({ ...options, images: [{ mimeType: 'image/png', blobId: 'synthetic_blob_id' }] });
   assert.equal(field(field(parse(field(request, 1)).find(x => x.number === 3).payload, 1), 1).toString(), 'synthetic_blob_id');
   assert.throws(() => buildConsumerToolInitial({ userText: 'x', images: [{ data: PNG, mimeType: 'image/png' }], allowNativeTools: true }), e => e.code === 'NATIVE_SEARCH_IMAGES_UNSUPPORTED');
+  assert.throws(() => buildConsumerToolInitial({ userText: 'x', images: [{ blobId: 'b1', mimeType: 'image/png' }], allowNativeTools: true }), e => e.code === 'NATIVE_SEARCH_IMAGES_UNSUPPORTED');
+  assert.throws(() => buildConsumerToolInitial({ userText: 'x', images: [{ blobId: 'b1', mimeType: 'image/png' }], allowNativeTools: true, nativeToolMode: 'youtube_tool' }), e => e.code === 'NATIVE_YOUTUBE_IMAGES_UNSUPPORTED');
+  assert.throws(() => buildConsumerToolInitial({ userText: 'x', images: [{ blobId: 'b1', mimeType: 'audio/mpeg' }], allowNativeTools: true, nativeToolMode: 'google' }), e => e.code === 'NATIVE_SEARCH_MEDIA_UNSUPPORTED');
+  assert.throws(() => buildConsumerToolInitial({ userText: 'x', images: [{ blobId: 'b1', mimeType: 'video/mp4' }], allowNativeTools: true, nativeToolMode: 'google' }), e => e.code === 'NATIVE_SEARCH_MEDIA_UNSUPPORTED');
+  assert.throws(() => buildConsumerToolInitial({ userText: 'x', images: [], allowNativeTools: false, nativeToolMode: 'google' }), e => e.code === 'INVALID_NATIVE_TOOL_MODE');
+  const searchInitial = buildConsumerToolInitial({ userText: 'x', images: [{ blobId: 'search_blob_1', mimeType: 'image/png' }], allowNativeTools: true, nativeToolMode: 'google' });
+  const searchTemplate = field(field(field(searchInitial, 1000), 1001), 1);
+  assert.equal(scalar(field(searchTemplate, 15)), 0, 'allowNativeTools must encode disableNativeTools=0');
+  const searchAtt = parse(field(searchTemplate, 1)).filter(x => x.number === 3);
+  assert.equal(searchAtt.length, 1);
+  assert.equal(field(field(searchAtt[0].payload, 1), 1).toString(), 'search_blob_1');
+  assert.equal(field(searchAtt[0].payload, 2).toString(), 'image-1.png');
 });
 
 test('Chat/Responses JSON/SSE and caller replay run complete resumable upload -> Blob ID -> generation pipeline', async t => {
@@ -910,10 +929,17 @@ test('Chat input_audio and inline video_url validate container magic bytes, enfo
   rejected(() => normalizeChatRequest({ messages: [{ role: 'user', content: [{ type: 'input_audio', input_audio: { data: oversizeB64, format: 'mp3' } }] }] }), 'MEDIA_TOO_LARGE', 413);
   rejected(() => normalizeChatRequest({ messages: [{ role: 'user', content: [{ type: 'video_url', video_url: { url: `data:video/mp4;base64,${oversizeB64}` } }] }] }), 'MEDIA_TOO_LARGE', 413);
 
-  // 4. native_search, native_youtube, and prefix-cache continuation all reject/bypass audio & video.
+  // 4. native_search rejects audio, video, and mixed image+audio/video; native_youtube rejects all attachments; prefix-cache bypasses audio & video.
   const audioReq = { model: 'gemini-neon', messages: [{ role: 'user', content: [{ type: 'text', text: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, { type: 'input_audio', input_audio: { data: mp3B64, format: 'mp3' } }] }] };
-  rejected(() => normalizeChatRequest({ ...audioReq, native_search: true }), 'NATIVE_SEARCH_IMAGES_UNSUPPORTED');
+  const videoReq = { model: 'gemini-neon', messages: [{ role: 'user', content: [{ type: 'text', text: 'describe' }, { type: 'video_url', video_url: { url: mp4Url } }] }] };
+  const mixedAudioReq = { model: 'gemini-neon', messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: url(PNG) } }, { type: 'input_audio', input_audio: { data: mp3B64, format: 'mp3' } }] }] };
+  const mixedVideoReq = { model: 'gemini-neon', messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: url(PNG) } }, { type: 'video_url', video_url: { url: mp4Url } }] }] };
+  rejected(() => normalizeChatRequest({ ...audioReq, native_search: true }), 'NATIVE_SEARCH_MEDIA_UNSUPPORTED');
+  rejected(() => normalizeChatRequest({ ...videoReq, native_search: true }), 'NATIVE_SEARCH_MEDIA_UNSUPPORTED');
+  rejected(() => normalizeChatRequest({ ...mixedAudioReq, native_search: true }), 'NATIVE_SEARCH_MEDIA_UNSUPPORTED');
+  rejected(() => normalizeChatRequest({ ...mixedVideoReq, native_search: true }), 'NATIVE_SEARCH_MEDIA_UNSUPPORTED');
   rejected(() => normalizeChatRequest({ ...audioReq, native_youtube: true }), 'NATIVE_YOUTUBE_IMAGES_UNSUPPORTED');
+  rejected(() => normalizeChatRequest({ ...videoReq, native_youtube: true }), 'NATIVE_YOUTUBE_IMAGES_UNSUPPORTED');
   const normAudio = normalizeChatRequest(audioReq);
   assert.equal(buildContinuationPlan(normAudio).eligible, false);
   const normVideo = normalizeChatRequest({ model: 'gemini-neon', messages: [{ role: 'user', content: [{ type: 'video_url', video_url: { url: mp4Url } }] }] });

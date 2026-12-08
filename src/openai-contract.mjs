@@ -387,7 +387,7 @@ export function buildToolTailReminder(policy, isNativeTool) {
 export function buildCanonicalPrompt(body, resolvedImages, decodedImageCache, compiledPolicy, maxImages = MAX_IMAGES) {
   const { messages: transcript, images } = collectImageInputs(body.messages, resolvedImages, decodedImageCache, resolveMaxImages(maxImages));
   const isNativeTool = Boolean(body.native_search || body.native_youtube);
-  if (body.native_search && images.length) fail('NATIVE_SEARCH_IMAGES_UNSUPPORTED');
+  if (body.native_search && images.some(item => item?.kind !== 'image')) fail('NATIVE_SEARCH_MEDIA_UNSUPPORTED');
   if (body.native_youtube && images.length) fail('NATIVE_YOUTUBE_IMAGES_UNSUPPORTED');
   const { systemText, userText } = flattenMessages(transcript, { maxChars: MAX_CHARS });
   if (body.native_search && Buffer.byteLength(userText) > 16 * 1024) fail('NATIVE_SEARCH_PROMPT_TOO_LARGE', 413);
