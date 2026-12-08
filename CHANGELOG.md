@@ -2,6 +2,18 @@
 
 Release notes for Gemini App2API.
 
+## 1.14.0 — 2026-12-08
+
+### Native Audio & Short Video Chat Attachments (Fixes #24), Standalone Extension Runtime Slimming (~49.5 KB), and Startup Signal Registration Hardening (`pi-gemini-app@0.1.22`, `openclaw-gemini-app@0.1.18`, `opencode-gemini-app@0.1.14`, `mcp-gemini-app@0.1.13`, `gemini-app-cli@0.1.7`)
+- **Native Audio & Short Video Chat Attachments (Fixes #24)** (`native-wire/robin-current.mjs`, `src/image-input.mjs`, `src/gateway/image-upload.mjs`, `src/openai-contract.mjs`, `src/gateway/continuation-cache.mjs`, `src/gateway/request-identity.mjs`, `src/gateway/app.mjs`, `docs/API_SUPPORT.md`, `test/gateway-image-input.test.mjs`):
+  - Added user-role inline audio (`input_audio` with strict canonical base64 + `format`: `mp3`, `wav`, `m4a`, `aac`, `ogg`/`opus`, `flac`, `webm`) and inline video (`video_url` with `data:video/...;base64,...` for `mp4`, `webm`, `quicktime`/`mov`, `mpeg`) support on Chat Completions (`/v1/chat/completions`), reusing the existing `bard-storage` resumable HTTP/2 upload, per-account SHA-256 `blobId` LRU cache, and `Query.attachments` wire framing (`temporaryChat: true`, `disableNativeTools: true`).
+  - Added zero-dependency binary container / magic-byte validation (`400 INVALID_MEDIA_BYTES`) across all 11 supported audio/video formats, unified the single-file inline cap at `20 MiB` (matching images and Gemini API inline limits, sharing `maxRequestImages` and the `256 MiB` total decoded cap), enforced kind-isolated request-scoped decode cache lookups (`lookupValidatedCache(..., expectedKind)`), and kept `file` parts, `image_url` media smuggling, remote audio/video URLs, and `/v1/responses` media inputs fail-closed.
+  - Excluded audio/video from the 258-token image estimate (`CANONICAL_IMAGE_COUNT` and `describeRequest().imageCount`), `continuation-cache`, `native_search`, and `native_youtube`.
+- **Standalone Extension Runtime Decoupling** (`src/image-url.mjs`, `src/gateway/native-search-metadata.mjs`, `src/gateway/native-search-diagnostic.mjs`, `src/native-provider.mjs`, `src/gateway/app.mjs`, `extensions/mcp/tools.js`, `scripts/build-{pi,openclaw,opencode}-package.mjs`, `scripts/check-pi-package.mjs`, `test/pi-package-build.test.mjs`):
+  - Extracted `isSafeWebUrl` into `src/image-url.mjs` and injected `nativeToolRunner: runNativeToolTurn` from Gateway and MCP/CLI into `NativeDirectProvider`, removing 4 gateway-only `native_search`/`native_youtube` modules (~49.5 KB) from `pi-gemini-app` (dropping unpacked size from `511,011` B to `471,805` B), `openclaw-gemini-app`, and `opencode-gemini-app`.
+- **Startup Signal Registration Ordering** (`src/gateway-server.mjs`):
+  - Registered `SIGINT`, `SIGTERM`, `SIGHUP`, and `SIGBREAK` shutdown handlers before logging `gateway.started` so immediate post-start signals never hit Node's default termination path or leak `runtime.lock`.
+
 ## 1.13.2 — 2026-12-08
 
 ### Graceful Shutdown & Outbound Proxy Teardown (Fixes #21), Unfinished URL Preview Hold (Fixes #23), Google AI Pro `gemini-carbon` Eligibility (Fixes #22), and OpenClaw Prefix-Cache `tool_call_id` Normalization (`pi-gemini-app@0.1.21`, `openclaw-gemini-app@0.1.17`, `opencode-gemini-app@0.1.13`, `mcp-gemini-app@0.1.12`, `gemini-app-cli@0.1.6`)
