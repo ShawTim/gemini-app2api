@@ -2,7 +2,13 @@ import crypto from "node:crypto";
 import { TextDecoder } from "node:util";
 import { parse } from "../../native-wire/protobuf.mjs";
 import { NativeDirectProvider } from "../native-provider.mjs";
-import { MODEL_MODES, isNativeSearchModeAllowed, buildCanonicalPrompt } from "../openai-contract.mjs";
+import {
+  MODEL_MODES,
+  isNativeSearchModeAllowed,
+  isNativeYoutubeModeAllowed,
+  isNativeToolThinkingPromotionAllowed,
+  buildCanonicalPrompt,
+} from "../openai-contract.mjs";
 import { protocolError } from "../tool-protocol.mjs";
 import { decodeNativeSearchMetadata } from "./native-search-metadata.mjs";
 import { mapNativeSearchAnnotations, extractNativeSearchSources } from "./native-search-citations.mjs";
@@ -80,7 +86,9 @@ export async function runNativeSearchDiagnostic({
     !query.trim() ||
     !validUtf8Query(query) ||
     Buffer.byteLength(query, "utf8") > 16 * 1024 ||
-    !isNativeSearchModeAllowed(model, thinkingLevel) ||
+    !(toolMode === "youtube_tool"
+      ? isNativeYoutubeModeAllowed(model, thinkingLevel)
+      : isNativeSearchModeAllowed(model, thinkingLevel)) ||
     !Number.isInteger(timeoutMs) ||
     timeoutMs < 1 ||
     timeoutMs > 180000 ||
@@ -285,9 +293,10 @@ export async function runNativeSearchDiagnostic({
       { signal, ...(timing ? { timing } : {}) },
     );
     const expectedMode = Object.hasOwn(MODEL_MODES, model) ? MODEL_MODES[model] : null;
-    // Upstream may promote Hydrogen native tool thinking_level 0 to 1.
+    // Upstream may promote thinking_level 0 to 1 on allowed native tool modes
+    // (Hydrogen for Google/YouTube; Neon for Google Search).
     const thinkingOk =
-      allowNativeTools && model === "gemini-hydrogen" && thinkingLevel === 0
+      allowNativeTools && isNativeToolThinkingPromotionAllowed(toolMode, model, thinkingLevel)
         ? (result.thinkingLevel === 0 || result.thinkingLevel === 1)
         : result.thinkingLevel === thinkingLevel;
     if (result.resolvedModeCategory !== expectedMode || !thinkingOk) {

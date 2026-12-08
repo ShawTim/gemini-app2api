@@ -235,7 +235,7 @@ test("native opt-in rejects mixed tools/history, invalid modes/types and oversiz
     { model: "gemini-flash-lite" },
     { model: "gemini-carbon" },
     { model: "gemini-hydrogen", thinking_level: 4 },
-    { thinking_level: 1 },
+    { thinking_level: 4 },
     { tool_choice: "none" },
     { parallel_tool_calls: false },
     { tools: [{ type: "function", function: { name: "x" } }] },
@@ -320,7 +320,7 @@ test("missing Google evidence, other tools and reset/permission failures withhol
     }
 });
 
-test("native search medium effort keeps requested echo and level2 restriction", async (t) => {
+test("native search medium effort keeps requested echo and resolved level 2", async (t) => {
   for (const api of ["chat", "responses"]) {
     const f = await setup(t);
     const request = body(api);
@@ -813,6 +813,88 @@ test("gemini-hydrogen native_search works across Chat and Responses (JSON + SSE)
         assert.equal(f.seen.at(-1).allowNativeTools, true);
       }
     }
+  }
+});
+
+test("gemini-neon (and gemini-argon alias) native_search works across Chat and Responses (JSON + SSE) for thinking levels 0/1/2, 0->1 promotion, and citations", async (t) => {
+  const answer = "Neon docs answer";
+  const citeMeta = [
+    citationMsg({ url: "https://docs.example.org/neon", start: 0, end: 9, title: "Neon Docs" }),
+    webSourceMsg({ url: "https://docs.example.org/neon", sourceTitle: "Neon Docs", forceAccount: false }),
+  ];
+  for (const [requestedModel, effort, reqLevel, resolvedLevel, attribution] of [
+    ["gemini-neon", "medium", 2, 2, "Used 4 Neon High model"],
+    ["gemini-neon", "low", 1, 1, "Used 4 Neon model"],
+    ["gemini-neon", "none", 0, 1, "Used 4 Neon model"],
+    ["gemini-neon", "minimal", 0, 0, "Used 4 Neon model"],
+    ["gemini-argon", "low", 1, 1, "Used 4 Neon model"],
+    ["gemini-argon", "none", 0, 1, "Used 4 Neon model"],
+  ]) {
+    for (const kind of ["chat", "responses"]) {
+      for (const stream of [false, true]) {
+        const f = await setup(t, [
+          frame({ text: answer, mode: 3, thinking: resolvedLevel, attribution, modelExtra: citeMeta }),
+          end,
+        ]);
+        const payload = kind === "chat"
+          ? { model: requestedModel, native_search: true, stream, reasoning_effort: effort, messages: [{ role: "user", content: "Latest release?" }] }
+          : { model: requestedModel, native_search: true, stream, reasoning: { effort }, input: "Latest release?" };
+        const res = await f.request(kind, payload);
+        assert.equal(res.status, 200);
+        assert.equal(res.headers.get("x-native-mode"), "3");
+        assert.equal(res.headers.get("x-requested-thinking-level"), String(reqLevel));
+        assert.equal(res.headers.get("x-thinking-level"), String(resolvedLevel));
+        assert.equal(res.headers.get("x-reasoning-effort"), effort);
+        const raw = await res.text();
+        assert.doesNotMatch(raw, /Used 4 Neon(?: High)? model|"attribution"/);
+        if (!stream) {
+          const data = JSON.parse(raw);
+          assert.equal(data.model, "gemini-neon");
+          assert.equal(data.native_search.googleToolReported, true);
+          assert.equal(data.native_search.mappedAnnotationCount, 1);
+          const annotations = kind === "chat"
+            ? data.choices[0].message.annotations
+            : data.output[0].content[0].annotations;
+          assert.equal(annotations.length, 1);
+          assert.equal(annotations[0].url_citation?.url ?? annotations[0].url, "https://docs.example.org/neon");
+        } else if (kind === "chat") {
+          const chunks = raw.split("\n").filter((x) => x.startsWith("data: ") && x !== "data: [DONE]").map((x) => JSON.parse(x.slice(6)));
+          const annotatedDelta = chunks.find((x) => Array.isArray(x.choices[0]?.delta?.annotations) && x.choices[0].delta.annotations.length > 0);
+          assert.ok(annotatedDelta, "Chat SSE must emit delta.annotations");
+          assert.equal(annotatedDelta.choices[0].delta.annotations[0].url_citation.url, "https://docs.example.org/neon");
+          const finishChunk = chunks.find((x) => x.choices[0]?.finish_reason === "stop");
+          assert.equal(finishChunk.model, "gemini-neon");
+          assert.equal(finishChunk.native_search.googleToolReported, true);
+        } else {
+          const eventsOut = raw.split("\n").filter((x) => x.startsWith("data: ")).map((x) => JSON.parse(x.slice(6)));
+          assert.ok(eventsOut.some((ev) => ev.type === "response.output_text.annotation.added" && ev.annotation?.url === "https://docs.example.org/neon"));
+          const completed = eventsOut.at(-1);
+          assert.equal(completed.response.model, "gemini-neon");
+          assert.equal(completed.response.native_search.googleToolReported, true);
+        }
+        assert.equal(f.seen.at(-1).modeCategory, 3);
+        assert.equal(f.seen.at(-1).thinkingLevel, reqLevel);
+        assert.equal(f.seen.at(-1).allowNativeTools, true);
+      }
+    }
+  }
+
+  // Unexpected thinking promotion (e.g. requested 0 -> resolved 2, or requested 1 -> resolved 2) fails closed with 502.
+  for (const [reqLevel, resolvedLevel] of [[0, 2], [1, 2], [1, 0]]) {
+    const f = await setup(t, [
+      frame({ text: "Leaked neon mismatch", mode: 3, thinking: resolvedLevel, attribution: "Used 4 Neon model" }),
+      end,
+    ]);
+    const res = await f.request("chat", {
+      model: "gemini-neon",
+      native_search: true,
+      thinking_level: reqLevel,
+      messages: [{ role: "user", content: "Check level mismatch" }],
+    });
+    assert.equal(res.status, 502, `neon ${reqLevel}->${resolvedLevel}`);
+    const raw = await res.text();
+    assert.equal(JSON.parse(raw).error.code, "NATIVE_THINKING_MISMATCH");
+    assert.doesNotMatch(raw, /Leaked neon mismatch/);
   }
 });
 

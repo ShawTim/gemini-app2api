@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { MODEL_SPECS, canonicalModel, isNativeSearchModeAllowed, extractPublicYouTubeVideoId } from '../openai-contract.mjs';
+import { MODEL_SPECS, canonicalModel, isNativeYoutubeModeAllowed, extractPublicYouTubeVideoId } from '../openai-contract.mjs';
 import { decodeImageDataUrl } from '../image-input.mjs';
 
 export const SUPPORTED_MCP_PROTOCOL_VERSIONS = Object.freeze([
@@ -273,7 +273,7 @@ export function normalizeGeminiYoutubeArgs(args) {
   const thinkingLevel = args.thinking_level === undefined || args.thinking_level === null
     ? defaultThinking
     : normalizeMcpThinkingLevel(args.thinking_level);
-  if (!isNativeSearchModeAllowed(model, thinkingLevel)) {
+  if (!isNativeYoutubeModeAllowed(model, thinkingLevel)) {
     throw Object.assign(
       new Error(`Unsupported model/thinking_level for gemini_youtube (${model}, level ${thinkingLevel}). Supported: gemini-hydrogen (0..2) or gemini-neon (2).`),
       { code: 'UNSUPPORTED_NATIVE_YOUTUBE_MODE' },
