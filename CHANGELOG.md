@@ -2,6 +2,15 @@
 
 Release notes for Gemini App2API.
 
+## 1.14.1 — 2026-12-09
+
+### Native Search on `gemini-neon` Thinking Levels `0` & `1` (Fixes #25) and Static User Images with `native_search` (#26) (`pi-gemini-app@0.1.23`, `openclaw-gemini-app@0.1.19`, `opencode-gemini-app@0.1.15`, `mcp-gemini-app@0.1.14`, `gemini-app-cli@0.1.8`)
+- **Native Search on `gemini-neon` Levels `0` & `1` (Fixes #25)** (`src/openai-contract.mjs`, `src/gateway/native-search-diagnostic.mjs`, `src/gateway/mcp-core.mjs`, `docs/API_SUPPORT.md`, `test/gateway-reasoning-effort.test.mjs`, `test/gateway-native-search-api.test.mjs`, `test/gateway-native-search-diagnostic.test.mjs`, `test/gateway-native-youtube.test.mjs`):
+  - Separated `NATIVE_SEARCH_THINKING_LEVELS` (`gemini-neon`: `[0, 1, 2]`, `gemini-hydrogen`: `[0, 1, 2]`) from `NATIVE_YOUTUBE_THINKING_LEVELS` (`gemini-neon`: `[2]`, `gemini-hydrogen`: `[0, 1, 2]`) via dedicated `isNativeYoutubeModeAllowed` and `isNativeToolThinkingPromotionAllowed` helpers, enabling `gemini-neon` (and `gemini-argon` alias) `native_search: true` at `thinking_level: 0` / `1` (`reasoning_effort`: `none` / `minimal` / `low`, accepting upstream `0 -> 1` promotion) across Chat and Responses (JSON + SSE) while keeping `thinking_level: 4` and HTTP/MCP `native_youtube` Neon levels `0`/`1` strictly rejected.
+- **Static User Images with `native_search: true` (#26)** (`src/openai-contract.mjs`, `native-wire/consumer-tool-codec.mjs`, `src/gateway/native-transport.mjs`, `src/native-provider.mjs`, `src/gateway/native-search-diagnostic.mjs`, `docs/API_SUPPORT.md`, `test/gateway-image-input.test.mjs`, `test/gateway-native-search-api.test.mjs`):
+  - Enabled user-role static PNG/JPEG/WebP images (`image_url` on Chat Completions, `input_image` on Responses) alongside `native_search: true` by sharing `NativeDirectProvider`'s internal `EXECUTE_NATIVE_TURN` executor (real `accountId`, `downloadImages`, `uploadImages`, per-account 15-minute `blobCache`, post-download `16 KiB` UTF-8 text verification, and single-shot stale-blob retry with per-attempt diagnostic counter reset).
+  - Enforced explicit `nativeToolMode` wire validation (`'google'` vs `'youtube_tool'`) and non-retryable `ProtocolError` framing in `diagnosticTransport` so audio/video/mixed media (`400 NATIVE_SEARCH_MEDIA_UNSUPPORTED`), `native_youtube` attachments (`400 NATIVE_YOUTUBE_IMAGES_UNSUPPORTED`), and diagnostic frame rejections (including foreign tool invocations) remain strictly fail-closed.
+
 ## 1.14.0 — 2026-12-08
 
 ### Native Audio & Short Video Chat Attachments (Fixes #24), Standalone Extension Runtime Slimming (~49.5 KB), and Startup Signal Registration Hardening (`pi-gemini-app@0.1.22`, `openclaw-gemini-app@0.1.18`, `opencode-gemini-app@0.1.14`, `mcp-gemini-app@0.1.13`, `gemini-app-cli@0.1.7`)
