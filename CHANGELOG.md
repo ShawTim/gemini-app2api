@@ -2,6 +2,18 @@
 
 Release notes for Gemini App2API.
 
+## 1.14.2 — 2026-12-10
+
+### Google AI Plus `gemini-neon` Plan-Gating Alignment, Confirmed `GetUserStatus` Provenance in Extensions, and `gemini-hydrogen` Search Default (`pi-gemini-app@0.1.24`, `openclaw-gemini-app@0.1.20`, `opencode-gemini-app@0.1.16`, `mcp-gemini-app@0.1.15`, `gemini-app-cli@0.1.9`)
+- **Exclude Confirmed Google AI Plus Accounts from `gemini-neon` Routing & Pickers** (`src/gateway/subscription.mjs`, `src/gateway/provider-state.mjs`, `src/admin-v2/app.js`, `extensions/{pi,openclaw,opencode}/*`, `docs/ACCOUNT_LIFECYCLE.md`, tests):
+  - Added single-source-of-truth `NEON_EXCLUDED_TIERS` (`['free', 'plus']`), `isNeonExcludedTier`, and `isModelExcludedForTier` in `src/gateway/subscription.mjs` so confirmed Free and Plus accounts are kept out of both `gemini-neon` and `gemini-carbon` routing (unless manually verified after the subscription snapshot), while keeping `gemini-hydrogen` and `gemini-flash-lite` eligible.
+  - Unified trilingual Admin UI exclusion badges (`Requires Pro / Ultra · not routed` / `需 Pro / Ultra 方案 · 不路由`) for both `gemini-neon` and `gemini-carbon`, hid both models on Plus in Pi, OpenClaw, and OpenCode, and switched OpenClaw's Plus sign-in `defaultModel` to `gemini-app/gemini-hydrogen`.
+- **Confirmed `GetUserStatus` Provenance & Plus Default Model in Standalone Extensions** (`extensions/pi/provider.js`, `extensions/mcp/tools.js`, `extensions/cli/cli.js`, `extensions/{pi,openclaw,opencode}/README.md`, tests):
+  - Required `subscriptionRpc === 'GetUserStatus'` in Pi's `filterGeminiModels` so legacy unconfirmed credentials never hide Neon/Carbon before official tier confirmation.
+  - Defaulted omitted `model` / `-m` on standalone MCP `ask_gemini` and CLI `gemini-app ask` (both plain and `--tools` modes) to `gemini-hydrogen` for confirmed Plus accounts while preserving explicit `-m gemini-neon` calls untouched.
+- **Route `gemini_search` and CLI `search` Through `gemini-hydrogen` (Level `1`)** (`src/gateway/mcp-core.mjs`, `extensions/{mcp,cli}/README.md`, `test/gateway-mcp-http.test.mjs`, `test/mcp-extension.test.mjs`):
+  - Updated `normalizeGeminiSearchArgs` so Gateway `/mcp` `gemini_search`, standalone MCP `gemini_search`, and `gemini-app search` use `gemini-hydrogen` at `thinking_level: 1` for faster web-grounded responses, lower quota usage, and full compatibility across Plus, Pro, and Ultra accounts.
+
 ## 1.14.1 — 2026-12-09
 
 ### Native Search on `gemini-neon` Thinking Levels `0` & `1` (Fixes #25) and Static User Images with `native_search` (#26) (`pi-gemini-app@0.1.23`, `openclaw-gemini-app@0.1.19`, `opencode-gemini-app@0.1.15`, `mcp-gemini-app@0.1.14`, `gemini-app-cli@0.1.8`)
