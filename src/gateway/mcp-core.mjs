@@ -86,7 +86,7 @@ export function buildMcpToolDefinitions({ allowLocalImagePaths = false, models =
     {
       name: 'gemini_search',
       description:
-        'Run a Google Search-grounded query through Gemini Neon (native_search) and return an answer with verified source citations.',
+        'Run a Google Search-grounded query through Gemini Hydrogen (native_search) and return an answer with verified source citations.',
       inputSchema: {
         type: 'object',
         additionalProperties: false,
@@ -237,8 +237,8 @@ export function normalizeGeminiSearchArgs(args) {
   if (system.trim()) messages.push({ role: 'system', content: system });
   messages.push({ role: 'user', content: query });
   return {
-    model: 'gemini-neon',
-    thinking_level: 2,
+    model: 'gemini-hydrogen',
+    thinking_level: 1,
     native_search: true,
     messages,
   };
