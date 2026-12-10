@@ -1764,14 +1764,14 @@ test('filterGeminiModels restricts Free accounts to gemini-auto on both createPr
     ['gemini-app/gemini-auto', 'anthropic/claude-sonnet'],
   );
 
-  // Pro keeps every gemini-app model (including gemini-carbon); Plus hides gemini-carbon; unknown credentials keep all of them
+  // Pro keeps every gemini-app model (including gemini-neon & gemini-carbon); Plus hides gemini-neon & gemini-carbon; unknown credentials keep all of them
   assert.deepEqual(
     filterGeminiModels(MODELS, { type: 'oauth', subscriptionTier: 'pro' }).map((m) => m.id),
     ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite', 'gemini-auto'],
   );
   assert.deepEqual(
     filterGeminiModels(MODELS, { type: 'oauth', subscriptionTier: 'plus' }).map((m) => m.id),
-    ['gemini-neon', 'gemini-hydrogen', 'gemini-flash-lite', 'gemini-auto'],
+    ['gemini-hydrogen', 'gemini-flash-lite', 'gemini-auto'],
   );
   assert.deepEqual(
     filterGeminiModels(MODELS, undefined).map((m) => m.id),
@@ -1817,14 +1817,15 @@ test('Pi registers gemini-carbon with Neon-equivalent metadata and hides it from
 
   const mixed = [
     ...MODELS,
+    { id: 'gemini-neon', name: 'Foreign Neon', provider: 'other-provider', api: 'other-api' },
     { id: 'gemini-carbon', name: 'Foreign Carbon', provider: 'other-provider', api: 'other-api' },
   ];
   const listed = (credential) => filterGeminiModels(mixed, credential).map((m) => `${m.provider}/${m.id}`);
   const allIds = mixed.map((m) => `${m.provider}/${m.id}`);
-  const withoutOwnCarbon = allIds.filter((id) => id !== 'gemini-app/gemini-carbon');
-  // Only the gemini-app Carbon is hidden on Plus; a same-named model from another provider is left alone.
-  assert.deepEqual(listed({ type: 'oauth', subscriptionTier: 'plus' }), withoutOwnCarbon, 'tier plus');
-  assert.deepEqual(listed({ type: 'oauth', subscriptionTier: 'free' }), ['gemini-app/gemini-auto', 'other-provider/gemini-carbon']);
+  const withoutOwnProModels = allIds.filter((id) => id !== 'gemini-app/gemini-neon' && id !== 'gemini-app/gemini-carbon');
+  // Only gemini-app Neon and Carbon are hidden on Plus; same-named models from another provider are left alone.
+  assert.deepEqual(listed({ type: 'oauth', subscriptionTier: 'plus' }), withoutOwnProModels, 'tier plus');
+  assert.deepEqual(listed({ type: 'oauth', subscriptionTier: 'free' }), ['gemini-app/gemini-auto', 'other-provider/gemini-neon', 'other-provider/gemini-carbon']);
   for (const tier of ['pro', 'ultra', 'ultra_neon', 'unknown', undefined]) {
     assert.deepEqual(listed({ type: 'oauth', subscriptionTier: tier }), allIds, `tier ${tier}`);
   }
