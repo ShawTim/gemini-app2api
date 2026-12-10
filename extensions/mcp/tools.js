@@ -10,7 +10,7 @@ import { createImageBlobCache } from '../../src/gateway/image-upload.mjs';
 import { fetchGoogleUsageInfo as defaultFetchGoogleUsageInfo } from '../../src/gateway/quota-transport.mjs';
 import { fetchGoogleSubscription as defaultFetchGoogleSubscription } from '../../src/gateway/subscription-transport.mjs';
 import { decodeUsageInfo as defaultDecodeUsageInfo } from '../../src/gateway/quota.mjs';
-import { decodeSubscription as defaultDecodeSubscription } from '../../src/gateway/subscription.mjs';
+import { decodeSubscription as defaultDecodeSubscription, isNeonExcludedTier } from '../../src/gateway/subscription.mjs';
 import { extractSafeUpstreamMessage } from '../../src/gateway/native-evidence.mjs';
 import {
   buildMcpToolDefinitions,
@@ -307,11 +307,17 @@ export function createMcpToolHandlers({
     includeYoutube: youtubeEnabled,
   });
 
-  async function callDirectNative(payload, { signal, onTextDelta, timeoutMs: reqTimeoutMs, imageCache } = {}) {
+  async function callDirectNative(payload, { signal, onTextDelta, timeoutMs: reqTimeoutMs, imageCache, modelExplicit = true } = {}) {
     const cred = await authManager.getValidCredential({ signal });
-    const tier = cred.subscriptionTier;
+    const confirmedTier = cred.subscriptionRpc === 'GetUserStatus' ? cred.subscriptionTier : 'unknown';
     const requestedModel = payload.model;
-    const effectiveModel = !payload.native_search && !payload.native_youtube && tier === 'free' ? 'gemini-auto' : requestedModel;
+    const effectiveModel = !payload.native_search && !payload.native_youtube
+      ? confirmedTier === 'free'
+        ? 'gemini-auto'
+        : !modelExplicit && isNeonExcludedTier(confirmedTier) && requestedModel === 'gemini-neon'
+          ? 'gemini-hydrogen'
+          : requestedModel
+      : requestedModel;
     const effectivePayload = {
       ...payload,
       model: effectiveModel,
@@ -505,11 +511,12 @@ export function createMcpToolHandlers({
       }
     }
     if (responseFormat) payload.response_format = responseFormat;
-    return callDirectNative(payload, { signal, onTextDelta, timeoutMs: reqTimeoutMs, imageCache });
+    const modelExplicit = args?.model !== undefined;
+    return callDirectNative(payload, { signal, onTextDelta, timeoutMs: reqTimeoutMs, imageCache, modelExplicit });
   }
 
-  async function runChatTurn(payload, { signal, onTextDelta, timeoutMs: reqTimeoutMs, imageCache } = {}) {
-    return callDirectNative(payload, { signal, onTextDelta, timeoutMs: reqTimeoutMs, imageCache });
+  async function runChatTurn(payload, { signal, onTextDelta, timeoutMs: reqTimeoutMs, imageCache, modelExplicit = true } = {}) {
+    return callDirectNative(payload, { signal, onTextDelta, timeoutMs: reqTimeoutMs, imageCache, modelExplicit });
   }
 
   async function runGeminiSearch(args, { signal, timeoutMs: reqTimeoutMs } = {}) {

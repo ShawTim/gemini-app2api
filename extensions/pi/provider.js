@@ -20,7 +20,10 @@ export const SUBSCRIPTION_LABELS = Object.freeze({
 
 export function filterGeminiModels(models, credential) {
   if (!Array.isArray(models)) return [];
-  const tier = credential?.type === 'oauth' ? credential.subscriptionTier : undefined;
+  const tier =
+    credential?.type === 'oauth' && credential.subscriptionRpc === 'GetUserStatus'
+      ? credential.subscriptionTier
+      : undefined;
   if (tier === 'free') {
     return models.filter((m) => m.provider !== PROVIDER_ID || m.id === 'gemini-auto');
   }

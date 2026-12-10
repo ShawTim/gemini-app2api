@@ -845,7 +845,12 @@ export async function runGeminiCli(
         const userMsg = normalizedAsk.messages[normalizedAsk.messages.length - 1];
 
         result = await runReadonlyHarnessLoop({
-          runChatTurn: (payload, opts) => handlers.runChatTurn(payload, { ...opts, ...(imageCache?.size ? { imageCache } : {}) }),
+          runChatTurn: (payload, opts) =>
+            handlers.runChatTurn(payload, {
+              ...opts,
+              modelExplicit: parsed.model !== undefined,
+              ...(imageCache?.size ? { imageCache } : {}),
+            }),
           model: normalizedAsk.model,
           thinkingLevel: normalizedAsk.thinking_level,
           system,

@@ -203,6 +203,7 @@ test('ask_gemini, gemini_search, and gemini_quota work in direct mode and free-t
   };
 
   let tier = 'pro';
+  let subscriptionRpc = 'GetUserStatus';
   let forceAuthFailOnce = true;
   const seenTurns = [];
   const authManager = {
@@ -212,6 +213,7 @@ test('ask_gemini, gemini_search, and gemini_quota work in direct mode and free-t
       access: forceRefresh ? 'tok-refreshed' : 'tok-1',
       expires: Date.now() + 600_000,
       subscriptionTier: tier,
+      ...(subscriptionRpc ? { subscriptionRpc } : {}),
     }),
   };
 
@@ -233,11 +235,12 @@ test('ask_gemini, gemini_search, and gemini_quota work in direct mode and free-t
       }
       const isSearch = Boolean(opts.allowNativeTools);
       const isAuto = Boolean(opts.smartModelSelection);
-      const text = isSearch ? 'Grounded answer.' : isAuto ? 'reply:gemini-auto' : 'reply:gemini-neon';
+      const isHydrogen = opts.modeCategory === 1;
+      const text = isSearch ? 'Grounded answer.' : isAuto ? 'reply:gemini-auto' : isHydrogen ? 'reply:gemini-hydrogen' : 'reply:gemini-neon';
       const frame = makeFrame(text, {
-        mode: isAuto ? 1 : 3,
+        mode: isAuto || isHydrogen ? 1 : 3,
         thinking: opts.thinkingLevel ?? 2,
-        attribution: isAuto ? 'Used 4 Hydrogen model' : 'Used 4 Neon High model',
+        attribution: isAuto || isHydrogen ? 'Used 4 Hydrogen model' : 'Used 4 Neon High model',
         search: isSearch,
       });
       return {
@@ -283,6 +286,27 @@ test('ask_gemini, gemini_search, and gemini_quota work in direct mode and free-t
   assert.equal(freeRes.isError, undefined, freeRes.content?.[0]?.text);
   assert.equal(freeRes.content[0].text, 'reply:gemini-auto');
   assert.equal(seenTurns.at(-1).opts.smartModelSelection, true);
+
+  // 3b. Confirmed Plus defaults omitted ask_gemini model to gemini-hydrogen, keeps explicit gemini-neon untouched,
+  //     and unconfirmed Plus (no subscriptionRpc) keeps default gemini-neon.
+  tier = 'plus';
+  subscriptionRpc = 'GetUserStatus';
+  const plusDefaultRes = await handlers.callTool('ask_gemini', { prompt: 'hello plus default' });
+  assert.equal(plusDefaultRes.isError, undefined, plusDefaultRes.content?.[0]?.text);
+  assert.equal(plusDefaultRes.content[0].text, 'reply:gemini-hydrogen');
+  assert.equal(seenTurns.at(-1).opts.modeCategory, 1);
+
+  const plusExplicitRes = await handlers.callTool('ask_gemini', { prompt: 'hello plus explicit', model: 'gemini-neon' });
+  assert.equal(plusExplicitRes.isError, undefined, plusExplicitRes.content?.[0]?.text);
+  assert.equal(plusExplicitRes.content[0].text, 'reply:gemini-neon');
+  assert.equal(seenTurns.at(-1).opts.modeCategory, 3);
+
+  subscriptionRpc = null;
+  const plusUnconfirmedRes = await handlers.callTool('ask_gemini', { prompt: 'hello plus unconfirmed' });
+  assert.equal(plusUnconfirmedRes.isError, undefined, plusUnconfirmedRes.content?.[0]?.text);
+  assert.equal(plusUnconfirmedRes.content[0].text, 'reply:gemini-neon');
+  assert.equal(seenTurns.at(-1).opts.modeCategory, 3);
+  subscriptionRpc = 'GetUserStatus';
 
   // 4. gemini_search routes native_search=true with allowNativeTools=true and renders verified Markdown sources
   tier = 'pro';
@@ -335,7 +359,7 @@ test('MCP ask_gemini offers gemini-carbon in the direct schema, sends native mod
     const seen = [];
     const handlers = createMcpToolHandlers({
       authManager: {
-        getValidCredential: async () => ({ type: 'oauth', refresh: 'r1', access: 'tok-1', expires: Date.now() + 600_000, subscriptionTier: tier }),
+        getValidCredential: async () => ({ type: 'oauth', refresh: 'r1', access: 'tok-1', expires: Date.now() + 600_000, subscriptionTier: tier, subscriptionRpc: 'GetUserStatus' }),
       },
       env: {},
       openTurn: (_token, opts) => {
