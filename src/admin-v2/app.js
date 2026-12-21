@@ -80,7 +80,13 @@ import {
   settingsDirty,
 } from './views.js';
 
-function applyPreferences() { document.documentElement.lang = S.lang; document.documentElement.dataset.theme = S.theme; document.title = `Gemini App2API · ${L('Operations', '營運管理')}`; $('skip-link').textContent = L('Skip to content', '跳至內容'); }
+function applyPreferences() {
+  document.documentElement.lang = S.lang;
+  document.documentElement.dataset.theme = S.theme;
+  const pageTitle = S.authenticated ? t(S.route) : L('Sign in', '登入', '登录');
+  document.title = `${pageTitle} · Gemini App2API`;
+  $('skip-link').textContent = L('Skip to content', '跳至內容');
+}
 function preferenceControls() {
   const langs = [
     ['en', 'EN', 'English'],
@@ -111,7 +117,7 @@ function expireSession() {
   clearAccountState();
   revealedKeys.clear();
   S.epoch++; S.routeEpoch++; S.authenticated = false; S.csrf = ''; S.overview = null; S.accounts = null; S.keys = null; S.settings = null; S.draft = null; S.diagnostics = null; S.prefixCache = null; S.prefixCacheBusy = false; S.prefixCacheError = ''; S.configCopied = false; S.lastInspectedRequestId = ''; S.folds = {}; S.deepLink = {}; S.accountNotice = '';
-  S.accountQuery = ''; S.accountStatus = ''; S.accountAttention = false; S.accountCategory = ''; S.accountQuickFilter = ''; S.selectedAccountId = ''; S.pendingAccountLookup = ''; closeAccountDrawer(false);
+  S.accountQuery = ''; S.accountStatus = ''; S.accountAttention = false; S.accountCategory = ''; S.accountQuickFilter = ''; S.accountPlan = ''; S.selectedAccountId = ''; S.pendingAccountLookup = ''; closeAccountDrawer(false);
   S.loginAcceptTerms = false;
   S.lastLoaded = null; S.error = ''; S.settingsError = ''; S.settingsSaved = false; S.diagnosticsError = ''; S.testError = '';
   S.prompt = ''; S.output = ''; S.testResult = null; S.loginError = L('Your session has expired. Sign in again.', '登入階段已過期，請重新登入。');
@@ -263,7 +269,7 @@ function updateContent() { const saved = captureFocus(); const container = $('pa
 
 function scheduleRefresh() { clearInterval(S.timer); S.timer = S.authenticated ? setInterval(maybeAutoRefresh, 15000) : null; }
 function canAutoRefresh() {
-  return S.auto && S.authenticated && S.accounts !== null && !document.hidden && !S.bulkBusy && !S.loading && !S.actionBusy && !S.prefixCacheBusy && !S.settingsBusy && !settingsDirty() && !$('action-dialog').open && !S.testBusy && ![...modelTests.values()].some(r => r.status === 'busy') && !quotaPending.size && !subscriptionPending.size && !document.activeElement?.matches('textarea,input:not([type="checkbox"]):not([type="radio"]),select:not(#account-status):not(#account-test-model)');
+  return S.auto && S.authenticated && S.accounts !== null && !document.hidden && !S.bulkBusy && !S.loading && !S.actionBusy && !S.prefixCacheBusy && !S.settingsBusy && !settingsDirty() && !$('action-dialog').open && !S.testBusy && ![...modelTests.values()].some(r => r.status === 'busy') && !quotaPending.size && !subscriptionPending.size && !document.activeElement?.matches('textarea,input:not([type="checkbox"]):not([type="radio"]),select:not(#account-status):not(#account-test-model):not(#account-sort)');
 }
 function maybeAutoRefresh() {
   if (canAutoRefresh() && Date.now() >= S.nextAuto) void startBulkRefresh('auto');
@@ -318,7 +324,7 @@ function applyRouteFromHash() {
   if (route !== 'accounts' || !account) closeAccountDrawer(false);
   S.route = route; S.pendingAccountLookup = account; S.deepLink = { account, model, session: clean('session'), diagnostics: clean('diagnostics'), capabilities: clean('capabilities') };
   if (S.deepLink.account) {
-    S.accountQuery = ''; S.accountStatus = ''; S.accountAttention = false; S.accountCategory = ''; S.accountQuickFilter = '';
+    S.accountQuery = ''; S.accountStatus = ''; S.accountAttention = false; S.accountCategory = ''; S.accountQuickFilter = ''; S.accountPlan = '';
     S.selectedAccountId = S.deepLink.account;
     S.drawerReturnFocus = { selector: `[data-action="open-drawer"][data-id="${CSS.escape(S.deepLink.account)}"]`, inDrawer: false };
   }
@@ -516,7 +522,7 @@ async function pollOAuth(attempt) {
     if (attempt.stopped || attempt.epoch !== S.epoch) return;
     if (result.status === 'completed') {
       stopOAuth(attempt, false); D.cleanup = null; closeDialog();
-      S.accountQuery = ''; S.accountStatus = ''; S.accountAttention = false; S.accountCategory = ''; S.accountQuickFilter = '';
+      S.accountQuery = ''; S.accountStatus = ''; S.accountAttention = false; S.accountCategory = ''; S.accountQuickFilter = ''; S.accountPlan = '';
       const accepted = attempt.acceptTerms && result.termsStatus === 'accepted';
       S.accountNotice = accepted ? L('Google sign-in and Gemini terms completed. Use Test to check a model.', 'Google 登入及 Gemini 條款處理已完成。可按 Test 檢查模型。') : L('Google sign-in completed. No terms acceptance was requested. Check the account terms status before use.', 'Google 登入已完成，今次未要求接受條款。使用前請查看帳戶條款狀態。');
       toast(accepted ? L('Sign-in and Gemini terms completed.', '登入及 Gemini 條款處理已完成。') : L('Google sign-in completed.', 'Google 登入已完成。')); await refresh(); if (S.route !== 'accounts') goto('accounts'); return;

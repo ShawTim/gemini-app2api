@@ -20,7 +20,7 @@ const S = {
   settingsBusy: false, settingsError: '', settingsSaved: false, loginError: '',
   configCopied: false, lastInspectedRequestId: '', accountNotice: '', loginAcceptTerms: false,
   enterRoute: true, pendingRouteFocus: false, deepLink: {}, diagnosticsOpen: false, capabilitiesOpen: false, folds: {}, accountCategory: '',
-  accountQuickFilter: '', selectedAccountId: '', pendingAccountLookup: '', preset: 'codex', drawerReturnFocus: null,
+  accountQuickFilter: '', accountPlan: '', accountGroupByPlan: pref('gemini_account_group_plan') !== 'false', accountSort: ['usage_asc', 'usage_desc', 'name'].includes(pref('gemini_account_sort')) ? pref('gemini_account_sort') : 'default', selectedAccountId: '', pendingAccountLookup: '', preset: 'codex', drawerReturnFocus: null,
   prefixCache: null, prefixCacheBusy: false, prefixCacheError: '',
   starPromptDismissed: pref('gemini_star_prompt_dismissed') === '1',
 };
@@ -52,6 +52,7 @@ const hooks = {
   renderAccountDrawer: () => {},
   accountModelChips: () => null,
   poolPulseGrid: () => null,
+  reconcileAccountList: () => {},
   bottomDeck: () => null,
 };
 

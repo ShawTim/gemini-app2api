@@ -386,8 +386,9 @@ function accountStatusStrip(a) {
     : m?.unconfirmed ? L('Unverified', '未確認', '未确认') : m?.throttled ? L('Wait 30s', '稍後重試', '稍后重试') : m?.failed ? L('Failed', '查詢失敗', '查询失败') : m?.checkedAt ? t('unknown') : L('Check', '查詢', '查询');
   const memoryLabel = L('Memory: ', '記憶：', '记忆：') + memory;
   const memoryDetail = m?.errorCode ? ` (${m.errorCode}${m.errorStatus ? ` · HTTP ${m.errorStatus}` : ''})` : '';
+  const planKey = accountSubscriptionKey(a);
   return el('span', { class: 'account-status-strip', 'data-status-strip': a.id },
-    el('span', { class: 'plan-pill' }, plan || (checkingH ? L('Checking plan…', '查詢訂閱中…', '查询订阅中…') : L('Plan unknown', '訂閱未確認', '订阅未确认'))),
+    el('span', { class: 'plan-pill', 'data-plan-tier': planKey }, plan || (checkingH ? L('Checking plan…', '查詢訂閱中…', '查询订阅中…') : L('Plan unknown', '訂閱未確認', '订阅未确认'))),
     btn(historyLabel, () => requestHistory(a.id), {
       class: 'history-chip', 'data-history-state': h?.enabled === true ? 'on' : h?.enabled === false ? 'off' : 'unknown',
       'data-action': 'row-history', 'data-id': a.id, disabled: !eligible || Boolean(checkingH || accountBusy() || DEMO),
@@ -410,6 +411,8 @@ function paintStatus(id) {
     const row = document.querySelector('[data-status-strip="' + CSS.escape(a.id) + '"]');
     if (row) row.replaceWith(accountStatusStrip(a));
   }
+  $('pool-pulse')?.replaceWith(hooks.poolPulseGrid());
+  hooks.reconcileAccountList?.();
   if (S.selectedAccountId && (!id || S.selectedAccountId === id)) hooks.renderAccountDrawer();
   restoreFocus(saved); keepDrawerFocus(saved);
 }
@@ -527,6 +530,7 @@ async function scanAccountStatus(trigger) {
           card?.querySelector('.model-chips')?.replaceWith(hooks.accountModelChips(a));
         }
         $('pool-pulse')?.replaceWith(hooks.poolPulseGrid());
+        hooks.reconcileAccountList?.();
       }
     }
   } catch (error) { if (statusScan === job) toast(safeError(error)); }
@@ -534,6 +538,23 @@ async function scanAccountStatus(trigger) {
 }
 
 const subscriptionPending = new Set(), subscriptionRefreshErrors = new Map();
+const SUBSCRIPTION_GROUP_ORDER = ['ultra', 'pro', 'plus', 'free', 'unknown'];
+function accountSubscriptionKey(a) {
+  const s = a?.subscription;
+  if (!s || s.source !== 'official' || s.status !== 'ok') return 'unknown';
+  if (s.tier === 'ultra' || s.tier === 'ultra_neon') return 'ultra';
+  if (s.tier === 'pro' || s.tier === 'plus' || s.tier === 'free') return s.tier;
+  return 'unknown';
+}
+function subscriptionGroupLabel(key, short = false) {
+  return ({
+    ultra: short ? 'Ultra' : 'Google AI Ultra',
+    pro: short ? 'Pro' : 'Google AI Pro',
+    plus: short ? 'Plus' : 'Google AI Plus',
+    free: L('Free', '免費', '免费'),
+    unknown: t('unknown'),
+  })[key] || t('unknown');
+}
 const subscriptionTierLabel = tier => ({ free: L('Free', '免費'), plus: 'Google AI Plus', pro: 'Google AI Pro', ultra: 'Google AI Ultra', ultra_neon: L('Google AI Ultra · Neon tier', 'Google AI Ultra · Neon 層級') }[tier] || t('unknown'));
 function subscriptionLabel(s) {
   const tier = subscriptionTierLabel(s.tier);
@@ -600,6 +621,9 @@ export {
   historyPulse,
   accountStatusStrip,
   scanAccountStatus,
+  SUBSCRIPTION_GROUP_ORDER,
+  accountSubscriptionKey,
+  subscriptionGroupLabel,
   subscriptionTierLabel,
   subscriptionLabel,
   accountSubscriptionView,

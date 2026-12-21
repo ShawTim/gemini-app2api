@@ -57,23 +57,27 @@ import {
   historyPulse,
   accountStatusStrip,
   scanAccountStatus,
+  SUBSCRIPTION_GROUP_ORDER,
+  accountSubscriptionKey,
+  subscriptionGroupLabel,
   subscriptionLabel,
   accountSubscriptionView,
 } from './account-privacy.js';
 
 const quotaPending = new Set();
-const accountDisclosures = new Set(), quotaRefreshErrors = new Map();
+const accountDisclosures = new Set(), quotaRefreshErrors = new Map(), collapsedPlanGroups = new Set();
 const modelTests = new Map();
 
 function clearAccountState() {
   modelTests.clear();
   quotaRefreshErrors.clear();
   accountDisclosures.clear();
+  collapsedPlanGroups.clear();
   clearPrivacyState();
 }
 
 function autoRefreshControl() {
-  return el('label', { class: 'check-label auto-refresh' }, el('input', { id: 'auto-refresh', type: 'checkbox', role: 'switch', checked: S.auto, onChange: event => { S.auto = event.target.checked; savePref('gemini_quota_auto', String(S.auto)); if (S.auto) S.nextAuto = 0; hooks.scheduleRefresh(); hooks.maybeAutoRefresh(); } }), L('Auto refresh every 5 min', '每 5 分鐘自動更新', '每 5 分钟自动刷新'));
+  return el('label', { class: 'check-label auto-refresh', for: 'auto-refresh' }, el('input', { id: 'auto-refresh', type: 'checkbox', role: 'switch', checked: S.auto, onChange: event => { S.auto = event.target.checked; savePref('gemini_quota_auto', String(S.auto)); if (S.auto) S.nextAuto = 0; hooks.scheduleRefresh(); hooks.maybeAutoRefresh(); } }), L('Auto refresh every 5 min', '每 5 分鐘自動更新', '每 5 分钟自动刷新'));
 }
 
 function bulkStatusText() {
@@ -105,21 +109,8 @@ function applyBulkJob(job) {
   if (S.route === 'overview' && terminalCount > 0) {
     hooks.updateContent();
   } else {
-    const resultsHost = $('accounts-results');
-    if (resultsHost && terminalCount > 0) {
-      const renderedIds = [...resultsHost.querySelectorAll('[data-account-card]')].map(n => n.dataset.accountCard);
-      const nextIds = filteredAccounts(S.accounts || []).map(a => a.id);
-      const sameCards = renderedIds.length === nextIds.length && renderedIds.every((id, idx) => id === nextIds[idx]);
-      if (!sameCards) {
-        resultsHost.replaceChildren(accountResults());
-      } else {
-        for (const result of job.results) {
-          if (!['updated', 'missing', 'failed', 'skipped'].includes(result.status)) continue;
-          const account = S.accounts?.find(a => a.id === result.accountId);
-          const target = document.querySelector(`[data-daily-quota="${CSS.escape(result.accountId)}"]`);
-          if (account && target) target.replaceWith(dailyQuota(account));
-        }
-      }
+    if (terminalCount > 0) {
+      reconcileAccountList({ updateQuotas: true, jobResults: job.results });
     }
     for (const result of job.results) {
       if (!['queued', 'running', 'updated', 'missing', 'failed', 'skipped'].includes(result.status)) continue;
@@ -337,7 +328,7 @@ function upstreamErrorView(evidence, status) {
     el('div', { class: 'row' }, mono(`Gateway HTTP ${status ?? '—'} · Google HTTP ${evidence.upstreamHttpStatus ?? '—'} · gRPC ${evidence.grpcStatus ?? '—'}`)),
     (Number.isSafeInteger(evidence.http2ResetCode) || http2SessionGoaway) && el('div', { class: 'row', 'data-http2-reset': '' }, mono(http2SessionGoaway ? `HTTP/2 GOAWAY ${evidence.http2GoawayCode}` : `HTTP/2 RST_STREAM ${evidence.http2ResetCode}`), el('span', { class: 'help' }, http2SessionGoaway ? L('Session-level GOAWAY, not a stream reset or gRPC status.', '連線層級 GOAWAY，並非串流重設或 gRPC 狀態。') : L('Transport reset code, not gRPC status.', '傳輸重設碼，並非 gRPC 狀態。'))),
     definition([[L('Native completion flag (not task completion)', '原生完成標記（並非任務完成）'), typeof evidence.modelCompleted === 'boolean' ? String(evidence.modelCompleted) : L('Not supplied', '未提供')], [L('Resolved native mode', '實際原生模式'), evidence.observedMode ?? L('Not supplied', '未提供')], [L('Resolved thinking level', '實際 Thinking level'), evidence.observedThinking ?? L('Not supplied', '未提供')], ...(Number.isSafeInteger(evidence.nativeCompletenessState) ? [[L('Model field19 (raw enum)', '模型欄位19（原始 enum）'), evidence.nativeCompletenessState]] : []), ...(Number.isSafeInteger(evidence.pingSentCount) ? [[L('Keepalive PING sent', '已發送 keepalive PING'), `${evidence.pingSentCount} · ${L('last DATA', '最後 DATA')} ${Math.round((evidence.lastApplicationDataAgoMs ?? 0) / 1000)}s ${L('ago', '前')} · ${Math.round((evidence.transportElapsedMs ?? 0) / 1000)}s ${L('elapsed', '已用')}`]] : []), ...(['session', 'stream', 'connection'].includes(evidence.http2FailureScope) ? [[L('HTTP/2 failure scope', 'HTTP/2 失敗範圍'), evidence.http2FailureScope + (evidence.http2GoawayReason ? ' · ' + evidence.http2GoawayReason : '')]] : [])]),
-    evidence.outputFailureSource === 'exact_text_signature' && notice(L('Gateway output check: known whole-answer error text. This is a gateway text-signature rule, not a Google error status.', '閘道輸出檢查：已知整段錯誤正文。呢個係閘道文字簽名規則，並非 Google 錯誤狀態。'), 'amber', { 'data-output-failure-source': evidence.outputFailureSource }),
+    evidence.outputFailureSource === 'exact_text_signature' && notice(L('Gateway output check: known whole-answer error text. This is a gateway text-signature rule, not a Google error status.', '閘道輸出檢查：已知整段錯誤正文。此為閘道文字簽名規則，並非 Google 錯誤狀態。'), 'amber', { 'data-output-failure-source': evidence.outputFailureSource }),
     (Number(status) >= 400 || evidence.upstreamMessage) && el('strong', {}, L('Google error message (original)', 'Google 錯誤原文')),
     (Number(status) >= 400 || evidence.upstreamMessage) ? el('pre', { tabindex: '0', 'data-upstream-message': '', style: 'white-space:pre-wrap;overflow-wrap:anywhere;max-width:40rem' }, evidence.upstreamMessage || L('Google did not return an error message.', 'Google 未回傳錯誤文字。')) : el('p', { class: 'help', 'data-native-verification': '' }, L('Native protocol verification recorded. This does not certify that the requested task was completed.', '已記錄原生協議驗證，並不證明請求的任務已完成。')));
 }
@@ -414,8 +405,66 @@ function clearAccountCategory() {
   hooks.updateContent();
   $('account-search')?.focus({ preventScroll: true });
 }
+function accountSearchText(a) {
+  const tier = accountSubscriptionKey(a), promo = tier !== 'unknown' ? (a.subscription?.promo || '') : '';
+  const tierWords = tier === 'free' ? 'free 免費 免费' : tier === 'unknown' ? 'unknown 未知' : tier;
+  const promoWords = promo === 'student' ? 'student 學生 学生' : promo;
+  return `${a.id} ${a.label || ''} ${tierWords} ${promoWords}`.toLowerCase();
+}
 function filteredAccounts(all = S.accounts || []) {
-  return all.filter(a => `${a.id} ${a.label || ''}`.toLowerCase().includes(S.accountQuery.toLowerCase()) && (!S.accountStatus || (S.accountStatus === 'disabled' ? !a.enabled : S.accountStatus === 'ready' ? a.enabled : S.accountStatus === 'login_required' ? accountNeedsSignIn(a) : a.enabled && a.status === S.accountStatus)) && (!S.accountQuickFilter || (S.accountQuickFilter === 'ready' ? accountRoutingEligible(a) : accountHasAttention(a))) && (!S.accountCategory || accountAttentionReasons(a).some(r => r.category === S.accountCategory)));
+  const q = S.accountQuery.trim().toLowerCase();
+  return all.filter(a => (!q || accountSearchText(a).includes(q)) && (!S.accountPlan || accountSubscriptionKey(a) === S.accountPlan) && (!S.accountStatus || (S.accountStatus === 'disabled' ? !a.enabled : S.accountStatus === 'ready' ? a.enabled : S.accountStatus === 'login_required' ? accountNeedsSignIn(a) : a.enabled && a.status === S.accountStatus)) && (!S.accountQuickFilter || (S.accountQuickFilter === 'ready' ? accountRoutingEligible(a) : accountHasAttention(a))) && (!S.accountCategory || accountAttentionReasons(a).some(r => r.category === S.accountCategory)));
+}
+function accountCurrentUsagePct(a) {
+  const q = a?.quota || {}, matches = (q.usageRows || []).filter(r => quotaRowIdentity(r) === 'current');
+  if (matches.length !== 1) return null;
+  const row = matches[0];
+  return q.source === 'official' && q.provider === 'google-robin' && row.percentMeaning === 'used' && finite(row.providerPercent) ? Math.max(0, Math.min(100, row.providerPercent)) : null;
+}
+function sortAccounts(list) {
+  if (S.accountSort === 'default' || list.length <= 1) return list;
+  const copy = [...list];
+  if (S.accountSort === 'name') return copy.sort((a, b) => accountDisplayName(a).localeCompare(accountDisplayName(b), S.lang, { numeric: true, sensitivity: 'base' }) || a.id.localeCompare(b.id));
+  const dir = S.accountSort === 'usage_desc' ? -1 : 1;
+  return copy.sort((a, b) => {
+    const ua = accountCurrentUsagePct(a), ub = accountCurrentUsagePct(b);
+    if (ua === null && ub === null) return 0;
+    if (ua === null) return 1;
+    if (ub === null) return -1;
+    return (ua - ub) * dir;
+  });
+}
+function accountDisplayPlan(all = S.accounts || []) {
+  const filtered = sortAccounts(filteredAccounts(all));
+  const groups = S.accountGroupByPlan && filtered.length > 0
+    ? SUBSCRIPTION_GROUP_ORDER.map(tier => ({ tier, items: filtered.filter(a => accountSubscriptionKey(a) === tier) })).filter(g => g.items.length > 0)
+    : [];
+  const signature = S.accountGroupByPlan
+    ? groups.flatMap(g => g.items.map(a => `${g.tier}:${a.id}`))
+    : filtered.map(a => `flat:${a.id}`);
+  return { filtered, groups, signature };
+}
+function reconcileAccountList({ updateQuotas = false, jobResults = null } = {}) {
+  const planFilters = $('account-plan-filters');
+  if (planFilters) planFilters.replaceWith(planFilterPills());
+  const resultsHost = $('accounts-results');
+  if (!resultsHost) return;
+  const rendered = [...resultsHost.querySelectorAll('[data-account-card]')].map(n => `${n.closest('[data-plan-group]')?.dataset.planGroup || 'flat'}:${n.dataset.accountCard}`);
+  const { signature } = accountDisplayPlan(S.accounts || []);
+  const sameStructure = rendered.length === signature.length && rendered.every((sig, idx) => sig === signature[idx]);
+  if (!sameStructure) {
+    resultsHost.replaceChildren(accountResults());
+    return;
+  }
+  if (updateQuotas && Array.isArray(jobResults)) {
+    for (const result of jobResults) {
+      if (!['updated', 'missing', 'failed', 'skipped'].includes(result.status)) continue;
+      const account = S.accounts?.find(a => a.id === result.accountId);
+      const target = document.querySelector(`[data-daily-quota="${CSS.escape(result.accountId)}"]`);
+      if (account && target) target.replaceWith(dailyQuota(account));
+    }
+  }
+  syncGroupSummaryMetrics();
 }
 
 // Label identity, never row position, group number or sourcePath, determines the slots.
@@ -459,17 +508,12 @@ function poolCurrentWindowSummary(all = S.accounts || []) {
   const usages = [];
   let nextRefresh = null;
   for (const a of source) {
-    const q = a.quota || {};
-    const matches = (q.usageRows || []).filter(r => quotaRowIdentity(r) === 'current');
-    if (matches.length === 1) {
-      const row = matches[0];
-      if (q.source === 'official' && q.provider === 'google-robin' && row.percentMeaning === 'used' && finite(row.providerPercent)) {
-        usages.push(Math.max(0, Math.min(100, row.providerPercent)));
-      }
-      if (row.providerTimestamp && row.timestampMeaning === 'window_refresh') {
-        const ts = Date.parse(row.providerTimestamp);
-        if (Number.isFinite(ts) && (!nextRefresh || ts < nextRefresh)) nextRefresh = ts;
-      }
+    const pct = accountCurrentUsagePct(a);
+    if (pct !== null) usages.push(pct);
+    const matches = (a.quota?.usageRows || []).filter(r => quotaRowIdentity(r) === 'current');
+    if (matches.length === 1 && matches[0].providerTimestamp && matches[0].timestampMeaning === 'window_refresh') {
+      const ts = Date.parse(matches[0].providerTimestamp);
+      if (Number.isFinite(ts) && (!nextRefresh || ts < nextRefresh)) nextRefresh = ts;
     }
   }
   return {
@@ -481,7 +525,7 @@ function poolCurrentWindowSummary(all = S.accounts || []) {
 function poolPulseGrid() {
   const all = S.accounts || [];
   const routable = all.filter(accountRoutingEligible).length;
-  const proCount = all.filter(a => a.subscription?.source === 'official' && ['pro', 'ultra', 'ultra_neon'].includes(a.subscription?.tier)).length;
+  const proCount = all.filter(a => ['pro', 'ultra'].includes(accountSubscriptionKey(a))).length;
   const attnCount = all.filter(accountHasAttention).length;
   const { usages: currentUsages, avgUsed, nextRefresh } = poolCurrentWindowSummary(all);
   const m = S.overview?.metrics || { requests: 0, errors: 0, successRate: null, p50Ms: null, p95Ms: null };
@@ -523,7 +567,9 @@ function syncAccountRouteHash(accountId = '', model = '') {
   }
 }
 function openAccountDrawer(id) {
-  if (S.route !== 'accounts' || !(S.accounts || []).some(a => a.id === id)) return;
+  const account = (S.accounts || []).find(a => a.id === id);
+  if (S.route !== 'accounts' || !account) return;
+  collapsedPlanGroups.delete(accountSubscriptionKey(account));
   const captured = !S.selectedAccountId ? captureFocus() : null;
   S.drawerReturnFocus = captured && !captured.inDrawer
     ? captured
@@ -559,7 +605,11 @@ function closeAccountDrawer(restore = true) {
     if (restore && S.authenticated && !$('action-dialog')?.open) {
       restoreFocus(saved);
       if (!document.activeElement || document.activeElement === document.body || drawer?.contains(document.activeElement)) {
-        const fallback = document.querySelector(`[data-action="open-drawer"][data-id="${CSS.escape(closedId)}"]`)
+        const closedAcc = (S.accounts || []).find(item => item.id === closedId);
+        const cardBtn = document.querySelector(`[data-action="open-drawer"][data-id="${CSS.escape(closedId)}"]`);
+        const summaryBtn = closedAcc ? $(`plan-group-summary-${accountSubscriptionKey(closedAcc)}`) : null;
+        const fallback = (cardBtn?.getClientRects?.().length ? cardBtn : null)
+          || (summaryBtn?.getClientRects?.().length ? summaryBtn : null)
           || $('account-search')
           || $('page-title')
           || $('main');
@@ -654,7 +704,12 @@ function renderAccountDrawer() {
   drawer.setAttribute('role', 'dialog');
   drawer.setAttribute('aria-modal', 'true');
   drawer.setAttribute('tabindex', '-1');
-  const plan = a.subscription?.source === 'official' && a.subscription?.tier && a.subscription.tier !== 'unknown' ? subscriptionLabel(a.subscription) : '';
+  const tierKey = accountSubscriptionKey(a);
+  if (collapsedPlanGroups.delete(tierKey)) {
+    const groupNode = document.querySelector(`details.plan-group[data-plan-group="${tierKey}"]`);
+    if (groupNode) { groupNode.open = true; syncGroupsToggleAllButton(); }
+  }
+  const plan = tierKey !== 'unknown' ? subscriptionLabel(a.subscription) : '';
   const routingLabel = accountRoutingLabel(a);
   const { addAccount } = hooks;
   const drawerBody = el('div', { class: 'drawer-body', id: 'drawer-body' },
@@ -683,7 +738,7 @@ function renderAccountDrawer() {
   drawer.replaceChildren(
     el('div', { class: 'drawer-head' },
       el('div', {},
-        el('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, el('h2', { id: 'drawer-title', style: 'margin:0;font-size:15.5px' }, accountDisplayName(a)), plan && el('span', { class: 'plan-pill' }, plan), accountStatus(a)),
+        el('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, el('h2', { id: 'drawer-title', style: 'margin:0;font-size:15.5px' }, accountDisplayName(a)), plan && el('span', { class: 'plan-pill', 'data-plan-tier': accountSubscriptionKey(a) }, plan), accountStatus(a)),
         el('div', { class: 'mono muted', style: 'font-size:11px;margin-top:4px' }, L(`${a.id} · ${a.requests ?? '—'} reqs · ${a.failures ?? '—'} errors · ${a.inFlight ?? '—'} in flight`, `${a.id} · ${a.requests ?? '—'} 請求 · ${a.failures ?? '—'} 錯誤 · ${a.inFlight ?? '—'} 執行中`))),
       btn(`✕ ${t('close')}`, () => closeAccountDrawer(true), { id: 'drawer-close', class: 'compact' })),
     drawerBody,
@@ -711,6 +766,41 @@ function quickFilterPills() {
     btn(`${L('Attention', '需關注')} (${attnCount})`, () => setQuickFilter('attention'), { id: 'quick-filter-attention', class: `filter-pill${activePill === 'attention' ? ' active' : ''}`, 'aria-pressed': String(activePill === 'attention') }));
 }
 
+function planFilterPills() {
+  const all = S.accounts || [];
+  const counts = new Map();
+  for (const a of all) { const k = accountSubscriptionKey(a); counts.set(k, (counts.get(k) || 0) + 1); }
+  const setPlan = plan => { S.accountPlan = plan; hooks.updateContent(); };
+  const tiers = SUBSCRIPTION_GROUP_ORDER.filter(k => (counts.get(k) || 0) > 0 || S.accountPlan === k);
+  return el('div', { class: 'filter-pills plan-filter-pills', id: 'account-plan-filters', role: 'group', 'aria-label': L('Filter by subscription plan', '按訂閱方案篩選', '按订阅方案筛选') },
+    btn(`${L('All', '全部', '全部')} (${all.length})`, () => setPlan(''), { id: 'plan-filter-all', class: `filter-pill${!S.accountPlan ? ' active' : ''}`, 'aria-pressed': String(!S.accountPlan) }),
+    tiers.map(tier => btn(`${subscriptionGroupLabel(tier, true)} (${counts.get(tier) || 0})`, () => setPlan(S.accountPlan === tier ? '' : tier), {
+      id: `plan-filter-${tier}`,
+      class: `filter-pill${S.accountPlan === tier ? ' active' : ''}`,
+      'data-plan-tier': tier,
+      'aria-pressed': String(S.accountPlan === tier),
+    })));
+}
+function groupAvgUsage(items) {
+  const vals = items.map(accountCurrentUsagePct).filter(v => v !== null);
+  return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
+}
+function syncGroupsToggleAllButton() {
+  const toggle = $('account-groups-toggle-all');
+  if (!toggle) return;
+  const groups = [...document.querySelectorAll('#accounts-results details.plan-group')];
+  toggle.setAttribute('aria-expanded', String(groups.length > 0 && groups.every(g => g.open)));
+}
+function syncGroupSummaryMetrics() {
+  for (const g of document.querySelectorAll('#accounts-results details.plan-group')) {
+    const tier = g.dataset?.planGroup;
+    if (!tier) continue;
+    const items = filteredAccounts(S.accounts || []).filter(a => accountSubscriptionKey(a) === tier);
+    const avg = groupAvgUsage(items), node = g.querySelector('.plan-group-avg');
+    if (node) { node.textContent = avg !== null ? `${L('Avg', '平均', '平均')} ${num(avg)}%` : ''; node.hidden = avg === null; }
+  }
+}
+
 function accountsPage() {
   const models = S.overview?.models || [];
   if (!models.includes(S.testModel)) S.testModel = models.includes('gemini-helium') ? 'gemini-helium' : (models[0] || '');
@@ -720,47 +810,90 @@ function accountsPage() {
     el('section', { class: 'accounts-command', 'aria-label': L('Account controls', '帳戶控制項') },
       el('div', { class: 'refresh-strip' }, el('p', { id: 'bulk-status', class: 'help', role: 'status', 'aria-live': 'polite', 'data-state': S.bulkError || S.bulkJob?.failed ? 'error' : S.bulkBusy ? 'running' : 'idle' }, bulkStatusText()), autoRefreshControl()),
       el('div', { class: 'daily-filters' },
-        el('label', { class: 'search' }, L('Search accounts', '搜尋帳戶'), el('span', { class: 'search-input-wrap' }, icon('search'), el('input', { id: 'account-search', type: 'search', value: S.accountQuery, placeholder: L('Name or email', '名稱或電郵'), onInput: event => { S.accountQuery = event.target.value; $('accounts-results').replaceChildren(accountResults()); } }))),
+        el('label', { class: 'search', for: 'account-search' }, L('Search accounts', '搜尋帳戶'), el('span', { class: 'search-input-wrap' }, icon('search'), el('input', { id: 'account-search', type: 'search', value: S.accountQuery, placeholder: L('Name, email, or plan', '名稱、電郵或方案', '名称、邮箱或方案'), onInput: event => { S.accountQuery = event.target.value; $('accounts-results').replaceChildren(accountResults()); } }))),
         quickFilterPills(),
-        el('label', {}, t('status'), select('account-status', [['', L('All accounts', '全部帳戶')], ['ready', L('Enabled', '已啟用')], ['disabled', t('disabled')], ['login_required', L('Sign-in needed', '需要登入')]], S.accountStatus, value => { S.accountQuickFilter = ''; S.accountStatus = value; hooks.updateContent(); })),
-        el('label', {}, L('Model for Test', '測試模型'), select('account-test-model', models.map(m => [m, m]), S.testModel, value => { S.testModel = value; $('accounts-results').replaceChildren(accountResults()); })))),
+        el('label', { for: 'account-status' }, t('status'), select('account-status', [['', L('All accounts', '全部帳戶')], ['ready', L('Enabled', '已啟用')], ['disabled', t('disabled')], ['login_required', L('Sign-in needed', '需要登入')]], S.accountStatus, value => { S.accountQuickFilter = ''; S.accountStatus = value; hooks.updateContent(); })),
+        el('label', { for: 'account-sort' }, L('Sort', '排序', '排序'), select('account-sort', [['default', L('Default order', '預設順序', '默认顺序')], ['usage_asc', L('Usage: low → high', '用量：低 → 高', '用量：低 → 高')], ['usage_desc', L('Usage: high → low', '用量：高 → 低', '用量：高 → 低')], ['name', L('Name A → Z', '名稱 A → Z', '名称 A → Z')]], S.accountSort, value => { S.accountSort = value; savePref('gemini_account_sort', value); $('accounts-results').replaceChildren(accountResults()); }))),
+      el('div', { class: 'command-subbar' },
+        el('div', { class: 'command-plan-row' },
+          planFilterPills(),
+          btn(L('Group by plan', '按訂閱分組', '按订阅分组'), () => { S.accountGroupByPlan = !S.accountGroupByPlan; savePref('gemini_account_group_plan', String(S.accountGroupByPlan)); hooks.updateContent(); }, { id: 'account-group-toggle', class: `compact group-toggle${S.accountGroupByPlan ? ' active' : ''}`, 'aria-pressed': String(S.accountGroupByPlan) })),
+        el('label', { class: 'command-test-group', for: 'account-test-model' }, L('Model for Test', '測試模型'), select('account-test-model', models.map(m => [m, m]), S.testModel, value => { S.testModel = value; $('accounts-results').replaceChildren(accountResults()); })))),
     el('div', { id: 'accounts-results' }, accountResults()),
     hooks.bottomDeck()];
 }
 
+function accountCard(a, i) {
+  const model = S.testModel, result = modelTests.get(`${a.id}:${model}`), blocked = a.routingAllowed === false || a.authenticationStatus !== 'signed_in';
+  return el('article', { class: `account-card panel daily-account${S.selectedAccountId === a.id ? ' is-selected' : ''}`, id: `account-card-${a.id}`, tabindex: '-1', 'data-account-card': a.id, style: `--account-stagger:${Math.min(i, 5) * 24}ms`, 'aria-label': accountDisplayName(a) },
+    el('div', { class: 'daily-account-main' },
+      el('div', { class: 'daily-identity' },
+        el('div', { class: 'identity-row' },
+          el('span', { class: 'avatar', 'aria-hidden': true }, accountInitials(a)),
+          el('div', { class: 'identity-copy' },
+            el('button', { type: 'button', class: 'identity-title-btn', 'data-action': 'open-drawer-title', 'data-id': a.id, onClick: () => openAccountDrawer(a.id) }, el('h2', {}, accountDisplayName(a))),
+            el('div', { class: 'daily-identity-meta' }, accountStatusStrip(a), accountNeedsSignIn(a) && el('small', { class: 'identity-flag amber' }, L('Sign-in needed', '需要重新登入')), a.routingAllowed === false && el('small', { class: 'identity-flag muted', 'data-routing-excluded': '' }, L('Not used for requests', '不會用於請求')), accountModelChips(a))))),
+      btn(t(a.enabled ? 'disable' : 'enable'), () => toggleAccount(a), { class: 'enabled-switch', role: 'switch', 'aria-checked': String(a.enabled), 'data-action': 'toggle-account', 'data-id': a.id, 'aria-label': `${t(a.enabled ? 'disable' : 'enable')} ${accountDisplayName(a)}` }),
+      dailyQuota(a),
+      el('div', { class: 'daily-test' },
+        btn(result?.status === 'busy' ? L('Testing…', '測試中…') : 'Test', () => testAccountModel(a, model), { class: 'compact', 'data-action': 'test-model', 'data-id': a.id, 'data-model': model, disabled: blocked || !model || result?.status === 'busy', title: blocked ? L('Sign in to test. Routing exclusions still apply.', '請登入以測試，路由排除仍然適用。') : L('Sends one model request; may use quota.', '發送一次模型請求，可能消耗配額。') }),
+        el('small', { role: 'status', 'data-model-test-result': '', title: result?.error || '' }, result?.status === 'ok' ? 'OK' : result?.status === 'fail' ? L('Failed', '失敗') : L('Uses quota', '消耗配額')))),
+    accountReconnectView(a),
+    accountTermsView(a),
+    btn([el('span', {}, L('More / details', '更多／詳細資料')), el('span', { class: 'drawer-trigger-arrow', 'aria-hidden': 'true' }, '›')], () => openAccountDrawer(a.id), {
+      class: 'account-drawer-trigger',
+      'data-action': 'open-drawer',
+      'data-id': a.id,
+      'aria-haspopup': 'dialog',
+      'aria-controls': 'account-drawer',
+      'aria-expanded': String(S.selectedAccountId === a.id),
+      'aria-label': L('More / details for ', '更多／詳細資料：') + accountDisplayName(a),
+    }));
+}
+
 function accountResults() {
-  const all = S.accounts || [], filtered = filteredAccounts(all);
+  const all = S.accounts || [], { filtered, groups } = accountDisplayPlan(all);
   const categoryChip = S.accountCategory && el('div', { class: 'filter-chips account-category-bar', id: 'account-category-filter', 'data-account-category': S.accountCategory, role: 'region', 'aria-label': L('Active category filter', '生效分類篩選') },
     badge(`${L('Category', '分類')}: ${accountCategoryLabel(S.accountCategory)}`, ({ action: 'rose', pause: 'amber', freshness: 'violet' })[S.accountCategory] || '', true),
     btn(`${L('Clear category filter', '清除分類篩選')} ×`, clearAccountCategory, { id: 'clear-account-category', class: 'compact', 'data-action': 'clear-account-category' }));
-  return el('div', { class: 'account-list' }, categoryChip, el('p', { class: 'account-count', role: 'status' }, L(`${filtered.length} of ${all.length} accounts`, `${all.length} 個帳戶中顯示 ${filtered.length} 個`)),
-    !filtered.length ? el('div', { class: 'panel' }, empty(all.length ? t('noMatch') : L('No accounts connected', '尚未連接帳戶'), all.length ? L('Try another search or clear filters.', '請嘗試其他搜尋或清除篩選。') : L('Choose Google sign-in to add your first account.', '選擇 Google 登入以新增第一個帳戶。')), all.length > 0 && btn(L('Clear filters', '清除篩選'), () => { S.accountQuery = ''; S.accountStatus = ''; S.accountCategory = ''; S.accountAttention = false; S.accountQuickFilter = ''; hooks.updateContent(); }, { id: 'clear-account-filters', class: 'account-clear' })) : filtered.map((a, i) => {
-      const model = S.testModel, result = modelTests.get(`${a.id}:${model}`), blocked = a.routingAllowed === false || a.authenticationStatus !== 'signed_in';
-      return el('article', { class: `account-card panel daily-account${S.selectedAccountId === a.id ? ' is-selected' : ''}`, id: `account-card-${a.id}`, tabindex: '-1', 'data-account-card': a.id, style: `--account-stagger:${Math.min(i, 5) * 24}ms`, 'aria-label': accountDisplayName(a) },
-        el('div', { class: 'daily-account-main' },
-          el('div', { class: 'daily-identity' },
-            el('div', { class: 'identity-row' },
-              el('span', { class: 'avatar', 'aria-hidden': true }, accountInitials(a)),
-              el('div', { class: 'identity-copy' },
-                el('button', { type: 'button', class: 'identity-title-btn', 'data-action': 'open-drawer-title', 'data-id': a.id, onClick: () => openAccountDrawer(a.id) }, el('h2', {}, accountDisplayName(a))),
-                el('div', { class: 'daily-identity-meta' }, accountStatusStrip(a), accountNeedsSignIn(a) && el('small', { class: 'identity-flag amber' }, L('Sign-in needed', '需要重新登入')), a.routingAllowed === false && el('small', { class: 'identity-flag muted', 'data-routing-excluded': '' }, L('Not used for requests', '不會用於請求')), accountModelChips(a))))),
-          btn(t(a.enabled ? 'disable' : 'enable'), () => toggleAccount(a), { class: 'enabled-switch', role: 'switch', 'aria-checked': String(a.enabled), 'data-action': 'toggle-account', 'data-id': a.id, 'aria-label': `${t(a.enabled ? 'disable' : 'enable')} ${accountDisplayName(a)}` }),
-          dailyQuota(a),
-          el('div', { class: 'daily-test' },
-            btn(result?.status === 'busy' ? L('Testing…', '測試中…') : 'Test', () => testAccountModel(a, model), { class: 'compact', 'data-action': 'test-model', 'data-id': a.id, 'data-model': model, disabled: blocked || !model || result?.status === 'busy', title: blocked ? L('Sign in to test. Routing exclusions still apply.', '請登入以測試，路由排除仍然適用。') : L('Sends one model request; may use quota.', '發送一次模型請求，可能消耗配額。') }),
-            el('small', { role: 'status', 'data-model-test-result': '', title: result?.error || '' }, result?.status === 'ok' ? 'OK' : result?.status === 'fail' ? L('Failed', '失敗') : L('Uses quota', '消耗配額')))),
-        accountReconnectView(a),
-        accountTermsView(a),
-        btn([el('span', {}, L('More / details', '更多／詳細資料')), el('span', { class: 'drawer-trigger-arrow', 'aria-hidden': 'true' }, '›')], () => openAccountDrawer(a.id), {
-          class: 'account-drawer-trigger',
-          'data-action': 'open-drawer',
-          'data-id': a.id,
-          'aria-haspopup': 'dialog',
-          'aria-controls': 'account-drawer',
-          'aria-expanded': String(S.selectedAccountId === a.id),
-          'aria-label': L('More / details for ', '更多／詳細資料：') + accountDisplayName(a),
-        }));
-    }));
+  const allOpen = groups.length > 0 && groups.every(g => !collapsedPlanGroups.has(g.tier));
+  const toggleAllBtn = groups.length >= 2 && el('button', {
+    type: 'button',
+    id: 'account-groups-toggle-all',
+    class: 'compact quiet groups-toggle-all',
+    'data-action': 'toggle-all-groups',
+    'aria-expanded': String(allOpen),
+    onClick: event => {
+      const expand = event.currentTarget.getAttribute('aria-expanded') !== 'true';
+      for (const node of document.querySelectorAll('#accounts-results details.plan-group')) {
+        node.open = expand;
+        if (expand) collapsedPlanGroups.delete(node.dataset.planGroup); else collapsedPlanGroups.add(node.dataset.planGroup);
+      }
+      event.currentTarget.setAttribute('aria-expanded', String(expand));
+    },
+  }, el('span', { class: 'expand' }, L('Expand all', '全部展開', '全部展开')), el('span', { class: 'collapse' }, L('Collapse all', '全部收合', '全部收起')));
+  const emptyNode = !filtered.length && el('div', { class: 'panel' }, empty(all.length ? t('noMatch') : L('No accounts connected', '尚未連接帳戶'), all.length ? L('Try another search or clear filters.', '請嘗試其他搜尋或清除篩選。') : L('Choose Google sign-in to add your first account.', '選擇 Google 登入以新增第一個帳戶。')), all.length > 0 && btn(L('Clear filters', '清除篩選'), () => { S.accountQuery = ''; S.accountStatus = ''; S.accountCategory = ''; S.accountAttention = false; S.accountQuickFilter = ''; S.accountPlan = ''; hooks.updateContent(); }, { id: 'clear-account-filters', class: 'account-clear' }));
+  let idx = 0;
+  return el('div', { class: 'account-list' }, categoryChip,
+    el('div', { class: 'account-results-bar' }, el('p', { class: 'account-count', role: 'status' }, L(`${filtered.length} of ${all.length} accounts`, `${all.length} 個帳戶中顯示 ${filtered.length} 個`)), toggleAllBtn),
+    emptyNode || (S.accountGroupByPlan
+      ? groups.map(({ tier, items }) => {
+        const readyCount = items.filter(accountRoutingEligible).length, avg = groupAvgUsage(items);
+        return el('details', { class: 'plan-group', 'data-plan-group': tier, 'data-plan-tier': tier, open: !collapsedPlanGroups.has(tier), onToggle: event => {
+          if (!event.currentTarget.isConnected) return;
+          if (event.currentTarget.open) collapsedPlanGroups.delete(tier); else collapsedPlanGroups.add(tier);
+          syncGroupsToggleAllButton();
+        } },
+          el('summary', { id: `plan-group-summary-${tier}`, class: 'plan-group-summary' },
+            el('span', { class: 'plan-group-dot', 'aria-hidden': true }),
+            el('span', { class: 'plan-group-title' }, subscriptionGroupLabel(tier, false)),
+            el('span', { class: 'plan-group-meta number' },
+              el('span', { class: 'plan-group-count' }, `${items.length} ${items.length === 1 ? L('account', '個帳戶', '个账户') : L('accounts', '個帳戶', '个账户')}`),
+              el('span', { class: 'plan-group-ready' }, `${readyCount} ${L('ready', '就緒', '就绪')}`),
+              el('span', { class: 'plan-group-avg', hidden: avg === null }, avg !== null ? `${L('Avg', '平均', '平均')} ${num(avg)}%` : ''))),
+          el('div', { class: 'plan-group-items' }, items.map(a => accountCard(a, idx++))));
+      })
+      : filtered.map((a, i) => accountCard(a, i))));
 }
 
 function toggleAccount(a) {
@@ -802,6 +935,7 @@ function acceptAccountTerms(a) {
 hooks.renderAccountDrawer = renderAccountDrawer;
 hooks.accountModelChips = accountModelChips;
 hooks.poolPulseGrid = poolPulseGrid;
+hooks.reconcileAccountList = () => reconcileAccountList();
 
 export {
   quotaPending,
@@ -818,7 +952,9 @@ export {
   modelStateLabel,
   accountAttentionReasons,
   accountHasAttention,
+  accountCurrentUsagePct,
   filteredAccounts,
+  sortAccounts,
   accountModelChips,
   poolCurrentWindowSummary,
   clearAccountCardSelection,
