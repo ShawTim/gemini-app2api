@@ -104,9 +104,10 @@ function preferenceControls() {
       }, {
         id: `lang-${code}`,
         class: 'lang-option',
+        lang: code,
         'data-lang': code,
         'aria-pressed': String(S.lang === code),
-        'aria-label': full,
+        'aria-label': `${short} — ${full}`,
         title: full,
       }))),
     btn(icon(S.theme === 'dark' ? 'sun' : 'moon'), () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; savePref('gemini_theme', S.theme); render(); }, { id: 'theme-toggle', class: 'icon-button', 'aria-label': L('Toggle light / dark theme', '切換日間／夜間主題', '切换浅色／深色主题') }),
@@ -128,16 +129,16 @@ function expireSession() {
 
 function renderLogin() {
   if (S.checkingSession) { $('app').replaceChildren(el('main', { id: 'main', class: 'login-area', 'aria-busy': 'true' }, el('p', { role: 'status' }, L('Opening workspace…', '正在開啟工作區…')))); return; }
-  const password = el('input', { id: 'admin-password', type: 'password', name: 'password', required: true, autocomplete: 'current-password', maxlength: '1024', disabled: S.checkingSession });
+  const password = el('input', { id: 'admin-password', type: 'password', name: 'password', required: true, autocomplete: 'current-password', maxlength: '1024', disabled: S.checkingSession, 'aria-describedby': S.loginError ? 'login-error' : null, 'aria-invalid': S.loginError ? 'true' : null });
   const error = notice(S.loginError, 'rose', { id: 'login-error', role: 'alert', hidden: !S.loginError });
   const submit = el('button', { type: 'submit', class: 'primary', id: 'login-submit', disabled: S.checkingSession }, S.checkingSession ? L('Checking session…', '正在檢查登入階段…') : L('Sign in to workspace', '登入工作區'), icon('arrow'));
   const form = el('form', { id: 'login-form', onSubmit: async event => {
-    event.preventDefault(); if (submit.disabled) return; submit.disabled = true; password.readOnly = true; submit.textContent = t('loading'); error.hidden = true;
+    event.preventDefault(); if (submit.disabled) return; submit.disabled = true; password.readOnly = true; submit.textContent = t('loading'); error.hidden = true; password.removeAttribute('aria-invalid'); password.removeAttribute('aria-describedby');
     try {
       const result = await api('/login', { method: 'POST', data: { password: password.value } });
       if (!result.csrf) throw { code: 'INVALID_RESPONSE' };
       password.value = ''; S.csrf = result.csrf; S.authRequired = result.authRequired !== false; S.authenticated = true; S.loginError = ''; applyRouteFromHash(); render(); await refresh();
-    } catch (err) { S.loginError = safeError(err); error.textContent = S.loginError; error.hidden = false; password.focus(); }
+    } catch (err) { S.loginError = safeError(err); error.textContent = S.loginError; error.hidden = false; password.setAttribute('aria-describedby', 'login-error'); password.setAttribute('aria-invalid', 'true'); password.focus(); }
     finally { submit.disabled = false; password.readOnly = false; submit.replaceChildren(L('Sign in to workspace', '登入工作區'), icon('arrow')); }
   } }, el('label', { for: 'admin-password' }, L('Admin password', '管理員密碼'), password), submit);
   const demoUrl = new URL(location.href); demoUrl.searchParams.set('demo', '1'); demoUrl.hash = 'accounts';
@@ -179,9 +180,11 @@ function shouldShowStarPrompt() {
 }
 function dismissStarPrompt() {
   if (S.starPromptDismissed) return;
+  const bannerFocused = Boolean($('star-prompt-banner')?.contains(document.activeElement));
   S.starPromptDismissed = true;
   savePref('gemini_star_prompt_dismissed', '1');
   render();
+  if (bannerFocused) ($('page-title') || $('topbar-github-star'))?.focus({ preventScroll: true });
 }
 function githubMark() {
   return svg('svg', { class: 'topbar-github-mark', viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': true },
@@ -238,16 +241,31 @@ function render() {
   if (!S.authenticated) { closeAccountDrawer(false); renderLogin(); restoreFocus(savedFocus); return; }
   const exitDemo = new URL(location.href); exitDemo.searchParams.delete('demo');
   const base = gatewayBaseUrl();
+  const moreRoutes = ['models', 'prefix-cache', 'playground'];
+  const moreActive = moreRoutes.includes(S.route);
+  const shortcutLink = route => link(route, [icon(route), t(route)], {
+    id: `shortcut-${route}`,
+    'data-route': route,
+    'aria-current': S.route === route ? 'page' : null,
+    class: `button topbar-shortcut quiet${S.route === route ? ' is-active' : ''}`,
+  });
+  const navMore = el('details', { id: 'nav-more', class: 'nav-more' },
+    el('summary', { id: 'nav-more-btn', class: `button quiet compact nav-more-btn${moreActive ? ' is-active' : ''}`, 'aria-label': L('More pages', '更多頁面', '更多页面') }, L('More', '更多', '更多')),
+    el('div', { id: 'topbar-more-menu', class: 'nav-more-menu' },
+      moreRoutes.map(r => link(r, [icon(r), el('span', {}, t(r))], {
+        'data-more-route': r,
+        'aria-current': S.route === r ? 'page' : null,
+        onClick: () => { const d = $('nav-more'); if (d) d.open = false; },
+      }))));
   const topbar = el('header', { class: 'topbar' }, brand(true), desktopNavigation(), el('div', { class: 'toolbar' },
     el('div', { class: 'endpoint-pill', id: 'topbar-endpoint' }, el('span', { class: 'live-dot', 'aria-hidden': true }), mono(base), btn(t('copy'), () => copy(base), { class: 'compact quiet', 'aria-label': L('Copy gateway Base URL', '複製閘道 Base URL') })),
-    btn([icon('models'), L('Client setup', '客戶端設定')], () => goto('models'), { id: 'shortcut-models', class: `topbar-shortcut quiet${S.route === 'models' ? ' is-active' : ''}` }),
-    btn([icon('prefix-cache'), t('prefix-cache')], () => goto('prefix-cache'), { id: 'shortcut-prefix-cache', class: `topbar-shortcut quiet${S.route === 'prefix-cache' ? ' is-active' : ''}` }),
-    btn([icon('playground'), t('playground')], () => goto('playground'), { id: 'shortcut-playground', class: `topbar-shortcut quiet${S.route === 'playground' ? ' is-active' : ''}` }),
-    settingsDirty() && S.route !== 'settings' && link('settings', L('Unsaved settings draft', '有未儲存設定草稿'), { class: 'draft-indicator', id: 'settings-draft-indicator' }),
+    moreRoutes.map(shortcutLink),
+    navMore,
     topbarStarControl(),
     preferenceControls(),
-    S.authRequired && btn(icon('logout'), logout, { id: 'logout', class: 'icon-button quiet', 'aria-label': t('logout') })));
-  const demoBanner = DEMO && el('div', { class: 'demo-banner', id: 'demo-banner' }, badge(L('DEMO', '示範')), el('span', {}, L('Synthetic data · simulated refresh · no provider traffic.', '合成資料 · 模擬更新 · 不會連接供應商。')), el('label', { class: 'demo-scenario row' }, L('Scenario', '情境'), select('demo-scenario', [['sample', L('Sample activity', '活動樣本')], ['empty', L('Empty workspace', '空白工作區')], ['auth', L('Account errors', '帳戶錯誤')], ['quota', L('Quota fixture', '配額範例')], ['failure', L('API error fixture', 'API 錯誤範例')]], S.demoScenario, setDemoScenario)), el('a', { href: exitDemo.href }, L('Exit demo ↗', '離開示範 ↗')));
+    S.authRequired && btn(icon('logout'), logout, { id: 'logout', class: 'icon-button quiet', 'aria-label': t('logout') })),
+    settingsDirty() && S.route !== 'settings' && link('settings', L('Unsaved settings draft', '有未儲存設定草稿'), { class: 'draft-indicator', id: 'settings-draft-indicator' }));
+  const demoBanner = DEMO && el('div', { class: 'demo-banner', id: 'demo-banner' }, badge(L('DEMO', '示範')), el('span', {}, L('Synthetic data · simulated refresh · no provider traffic.', '合成資料 · 模擬更新 · 不會連接供應商。')), el('label', { for: 'demo-scenario', class: 'demo-scenario row' }, L('Scenario', '情境'), select('demo-scenario', [['sample', L('Sample activity', '活動樣本')], ['empty', L('Empty workspace', '空白工作區')], ['auth', L('Account errors', '帳戶錯誤')], ['quota', L('Quota fixture', '配額範例')], ['failure', L('API error fixture', 'API 錯誤範例')]], S.demoScenario, setDemoScenario)), el('a', { href: exitDemo.href }, L('Exit demo ↗', '離開示範 ↗')));
   const main = el('main', { id: 'main', class: 'main', tabindex: '-1' }, el('div', { class: 'page-heading' }, el('div', {}, el('h1', { id: 'page-title', tabindex: '-1' }, t(S.route)), el('p', {}, descriptions[S.route]())), el('div', { class: 'actions' }, routeActions())),
     el('div', { id: 'page-error', hidden: !S.error, role: 'alert', class: 'notice rose page-error' }, el('span', {}, S.error), btn(t('retry'), () => refresh())),
     starPromptBanner(),
@@ -363,11 +381,14 @@ function focusRouteTarget() {
 }
 function goto(route, params = {}) { const next = routeHash(route, params); if (location.hash === next) { applyRouteFromHash(); render(); focusRouteTarget(); refresh(); } else location.hash = next.slice(1); }
 window.addEventListener('hashchange', () => { if (!S.authenticated) return; applyRouteFromHash(); render(); focusRouteTarget(); refresh(); });
+window.addEventListener('beforeunload', event => { if (S.authenticated && settingsDirty()) { event.preventDefault(); event.returnValue = ''; } });
+document.addEventListener('click', event => { const more = $('nav-more'); if (more?.open && !more.contains(event.target)) more.open = false; });
+document.addEventListener('keydown', event => { if (event.key === 'Escape') { const more = $('nav-more'); if (more?.open) { more.open = false; $('nav-more-btn')?.focus({ preventScroll: true }); } } });
 
 function signInControls() {
   const pending = Boolean(OAuth.attempt);
   return el('div', { class: 'sign-in-controls' },
-    el('label', { class: 'terms-consent' }, el('input', { id: 'login-accept-terms', type: 'checkbox', role: 'switch', checked: S.loginAcceptTerms, disabled: pending, 'aria-describedby': 'login-terms-tooltip', onChange: event => { S.loginAcceptTerms = event.target.checked; } }), L('Accept Gemini ToS', '接受 Gemini 條款')),
+    el('label', { for: 'login-accept-terms', class: 'terms-consent' }, el('input', { id: 'login-accept-terms', type: 'checkbox', role: 'switch', checked: S.loginAcceptTerms, disabled: pending, 'aria-describedby': 'login-terms-tooltip', onChange: event => { S.loginAcceptTerms = event.target.checked; } }), L('Accept Gemini ToS', '接受 Gemini 條款')),
     el('span', { class: 'terms-tooltip', onMouseleave: event => delete event.currentTarget.dataset.dismissed }, btn('?', event => { delete event.currentTarget.parentElement.dataset.dismissed; event.currentTarget.focus({ preventScroll: true }); }, { class: 'terms-help', 'aria-label': L('About Gemini terms consent', '關於 Gemini 條款同意'), 'aria-describedby': 'login-terms-tooltip', onFocus: event => delete event.currentTarget.parentElement.dataset.dismissed, onKeydown: event => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.parentElement.dataset.dismissed = 'true'; event.currentTarget.blur(); } } }), el('span', { id: 'login-terms-tooltip', role: 'tooltip' }, L('Gemini requires accepted terms before use. Off: sign in only; this gateway will not accept for you. You can accept in the official Gemini App instead.', '未接受 Gemini 條款就無法使用。關閉：只登入，閘道不會代你接受。你亦可自行開啟官方 Gemini App 接受。'))),
     btn([icon('plus'), L('Google sign-in', 'Google 登入')], addAccount, { id: 'add-account', disabled: pending }));
 }

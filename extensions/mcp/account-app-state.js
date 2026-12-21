@@ -1,14 +1,14 @@
 export const ACCOUNT_APP_STATE_JS = `  function applyStructured(data, seq) {
-    if (disposed || !data || typeof data !== 'object') return;
+    if (disposed || !data || typeof data !== 'object') return false;
     const incomingServerId = typeof data.serverInstanceId === 'string' && data.serverInstanceId ? data.serverInstanceId : null;
     if (typeof data.stateSeq === 'number') {
       if (incomingServerId && state.serverInstanceId && incomingServerId !== state.serverInstanceId) {
         lastServerSeq = 0;
       }
-      if (data.stateSeq < lastServerSeq) return;
+      if (data.stateSeq < lastServerSeq) return false;
       lastServerSeq = data.stateSeq;
     } else {
-      if (seq !== undefined && seq < snapshotSeq) return;
+      if (seq !== undefined && seq < snapshotSeq) return false;
       if (seq !== undefined) snapshotSeq = seq;
     }
 
@@ -46,8 +46,12 @@ export const ACCOUNT_APP_STATE_JS = `  function applyStructured(data, seq) {
         if (state.gateway.url !== prevGwUrl) {
           state.gatewayApiKeyInput = '';
           state.gatewayClearApiKey = false;
+          state.showGatewayApiKey = false;
         }
         state.gatewayDirty = false;
+      }
+      if (state.confirmClearGatewaySnapshot && !clearGatewaySnapshotMatchesCurrent(state.confirmClearGatewaySnapshot)) {
+        state.confirmClearGatewaySnapshot = null;
       }
       if (state.gateway.connected && state.gateway.quotaUpdatedAt) {
         const syncedMs = Date.parse(state.gateway.quotaUpdatedAt);
@@ -146,15 +150,19 @@ export const ACCOUNT_APP_STATE_JS = `  function applyStructured(data, seq) {
       state.antigravityPendingRestart = null;
       state.antigravityRestartDismissed = false;
       state.agyCliCopied = false;
+      state.agyCliCopyFailed = false;
       if (agyCliCopiedTimer) {
         clearTimeout(agyCliCopiedTimer);
         agyCliCopiedTimer = null;
       }
       state.agyBridgeCopied = false;
+      state.agyBridgeCopyFailed = false;
       if (agyBridgeCopiedTimer) {
         clearTimeout(agyBridgeCopiedTimer);
         agyBridgeCopiedTimer = null;
       }
+      state.showGatewayApiKey = false;
+      state.confirmClearGatewaySnapshot = null;
       autoAntigravityCheckedKey = null;
     }
     if (data.antigravityRouting && typeof data.antigravityRouting === 'object') {
@@ -228,8 +236,10 @@ export const ACCOUNT_APP_STATE_JS = `  function applyStructured(data, seq) {
       prevFlowState === (state.pendingLogin && state.pendingLogin.state) &&
       activePendingFlowHasUrl === nextFlowHasUrl;
 
+    let didFullRender = false;
     if (!samePendingFlow) {
       render();
+      didFullRender = true;
     } else {
       updateBannerOnly();
     }
@@ -275,26 +285,36 @@ export const ACCOUNT_APP_STATE_JS = `  function applyStructured(data, seq) {
           });
       }
     }
+    return didFullRender;
   }
 
   async function callTool(name, args, { silent = false, timeoutMs = RPC_TIMEOUT_MS } = {}) {
     const reqSeq = ++snapshotSeq;
+    const actionName = args && typeof args.action === 'string' ? args.action : null;
     if (!silent) {
+      const captured = captureFocusDescriptor();
+      if (captured) pendingAsyncFocusDesc = captured;
       state.busy = true;
+      state.busyAction = actionName;
       state.banner = null;
       render();
     }
     try {
       const res = await sendRequest('tools/call', { name, arguments: args || {} }, timeoutMs);
       if (disposed) return res;
+      if (!silent) {
+        state.busy = false;
+        state.busyAction = null;
+      }
       if (res && res.structuredContent) {
-        applyStructured(res.structuredContent, reqSeq);
+        const didRender = applyStructured(res.structuredContent, reqSeq);
+        if (!silent && !didRender) render();
       } else if (res && res.isError) {
         state.loading = false;
         const rawText = res.content && res.content[0] && res.content[0].text;
         state.banner = rawText ? { kind: 'err', text: String(rawText) } : { kind: 'err', key: 'bannerOperationFailed' };
         render();
-      } else if (state.loading) {
+      } else if (state.loading || !silent) {
         state.loading = false;
         render();
       }
@@ -303,16 +323,17 @@ export const ACCOUNT_APP_STATE_JS = `  function applyStructured(data, seq) {
       if (!disposed) {
         state.loading = false;
         if (!silent) {
+          state.busy = false;
+          state.busyAction = null;
           state.banner = err && err.message ? { kind: 'err', text: String(err.message) } : { kind: 'err', key: 'bannerRequestFailed' };
-          render();
-        } else if (state.loading) {
           render();
         }
       }
       throw err;
     } finally {
-      if (!silent && !disposed) {
+      if (!silent && !disposed && (state.busy || state.busyAction !== null)) {
         state.busy = false;
+        state.busyAction = null;
         render();
       }
     }

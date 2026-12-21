@@ -1,4 +1,5 @@
 export const ACCOUNT_APP_MAIN_JS = `  function render() {
+    const focusDesc = captureFocusDescriptor();
     syncDocumentLang();
     root.textContent = '';
     const isGatewayMode = state.connectionMode === 'gateway';
@@ -39,55 +40,68 @@ export const ACCOUNT_APP_MAIN_JS = `  function render() {
     }
 
     root.appendChild(
-      el('div', { class: 'header' },
+      el('header', { class: 'header' },
         el('div', { class: 'brand' },
           el('img', { class: 'logo', src: AVATAR_DATA_URI, alt: 'Gemini App' }),
           el('div', null,
-            el('div', { class: 'title' }, 'Gemini App'),
+            el('h1', { class: 'title' }, 'Gemini App'),
             el('div', { class: 'subtitle' }, isGatewayMode ? t('headerSubtitleGateway') : t('headerSubtitle')),
           ),
         ),
         el('div', { class: 'header-right' },
           renderLangSwitch(),
-          el('span', { class: 'pill ' + pillClass }, el('span', { class: 'dot' }), pillText),
+          el('span', { class: 'pill ' + pillClass }, el('span', { class: 'dot', 'aria-hidden': 'true' }), pillText),
         ),
       ),
     );
 
+    const mainEl = el('main', { class: 'main' });
+    root.appendChild(mainEl);
+
     if (state.banner) {
-      root.appendChild(el('div', { class: 'banner ' + state.banner.kind, 'data-role': 'banner' }, resolveBannerText(state.banner)));
+      mainEl.appendChild(
+        el('div', {
+          class: 'banner ' + state.banner.kind,
+          role: state.banner.kind === 'err' ? 'alert' : 'status',
+          'data-role': 'banner',
+        }, resolveBannerText(state.banner)),
+      );
     }
 
     const restartCallout = renderAntigravityRestartCallout();
-    if (restartCallout) root.appendChild(restartCallout);
+    if (restartCallout) mainEl.appendChild(restartCallout);
 
     if (state.loading) {
-      root.appendChild(
+      mainEl.appendChild(
         el('div', { class: 'card' },
-          el('div', { class: 'btn-row' }, el('span', { class: 'spinner' }), el('span', null, t('checkingAccountStatus'))),
+          el('div', { class: 'btn-row' }, el('span', { class: 'spinner', 'aria-hidden': 'true' }), el('span', null, t('checkingAccountStatus'))),
         ),
       );
+      root.appendChild(
+        el('footer', { class: 'foot' }, isGatewayMode ? t('footerNoteGateway') : t('footerNote')),
+      );
+      restoreFocusDescriptor(focusDesc);
       reportSize();
       return;
     }
 
-    root.appendChild(renderConnectionModeBar(state.busy || isPending || Boolean(state.features && state.features.corrupt)));
+    mainEl.appendChild(renderConnectionModeBar(state.busy || isPending || Boolean(state.features && state.features.corrupt)));
     if (!isGatewayMode && !isPending && state.signedIn) {
       for (const alertCard of renderDirectPrivacyAlerts()) {
-        root.appendChild(alertCard);
+        mainEl.appendChild(alertCard);
       }
     }
 
     if (isGatewayMode) {
-      root.appendChild(renderGatewayConfigCard());
+      mainEl.appendChild(renderGatewayConfigCard());
       const agyCard = renderAntigravityRoutingCard();
-      if (agyCard) root.appendChild(agyCard);
+      if (agyCard) mainEl.appendChild(agyCard);
       const poolCard = renderGatewayPoolCard();
-      if (poolCard) root.appendChild(poolCard);
+      if (poolCard) mainEl.appendChild(poolCard);
       const featuresCard = renderFeaturesCard();
-      if (featuresCard) root.appendChild(featuresCard);
+      if (featuresCard) mainEl.appendChild(featuresCard);
       const workerCard = renderWorkerCard();
-      if (workerCard) root.appendChild(workerCard);
+      if (workerCard) mainEl.appendChild(workerCard);
     } else if (isPending) {
       const flowId = state.pendingLogin.flowId || '';
       const rawUrl = state.pendingLogin.authorizationUrl || '';
@@ -103,12 +117,18 @@ export const ACCOUNT_APP_MAIN_JS = `  function render() {
       }, showCopiedLabel ? t('copied') : t('copyLink'));
 
       const callbackInput = el('input', {
+        id: 'oauth-callback-input',
         type: 'text',
+        'aria-label': t('callbackUrlAriaLabel'),
+        autocomplete: 'off',
+        autocorrect: 'off',
+        autocapitalize: 'none',
+        spellcheck: 'false',
         placeholder: 'http://localhost:.../?state=...&code=...',
         value: state.callbackInput,
         oninput: (e) => { state.callbackInput = e.target.value; },
         onkeydown: (e) => {
-          if (e.key === 'Enter') {
+          if (e.key === 'Enter' && !e.isComposing) {
             e.preventDefault();
             onSubmitCallback();
           }
@@ -116,10 +136,10 @@ export const ACCOUNT_APP_MAIN_JS = `  function render() {
       });
       const pendingDetailsOpen = Boolean(state.openDetails.pendingCallback && state.openDetails.pendingCallbackFlowId === flowId);
 
-      root.appendChild(
+      mainEl.appendChild(
         el('div', { class: 'card', 'data-role': 'pending-login-card' },
           el('div', { class: 'btn-row' },
-            el('span', { class: 'spinner' }),
+            el('span', { class: 'spinner', 'aria-hidden': 'true' }),
             el('strong', null, isFinalizing ? t('exchangingToken') : t('chooseOpenSignIn')),
           ),
           el('div', { class: 'subtitle' }, isFinalizing ? t('finalizingDesc') : t('pendingDesc')),
@@ -150,11 +170,11 @@ export const ACCOUNT_APP_MAIN_JS = `  function render() {
       );
     } else if (Boolean(state.features && state.features.corrupt)) {
       const featuresCard = renderFeaturesCard();
-      if (featuresCard) root.appendChild(featuresCard);
+      if (featuresCard) mainEl.appendChild(featuresCard);
       const agyCard = renderAntigravityRoutingCard();
-      if (agyCard) root.appendChild(agyCard);
+      if (agyCard) mainEl.appendChild(agyCard);
     } else if (!state.signedIn) {
-      root.appendChild(
+      mainEl.appendChild(
         el('div', { class: 'card' },
           el('div', null, t('signedOutIntro')),
           el('label', { class: 'check-row' },
@@ -166,16 +186,21 @@ export const ACCOUNT_APP_MAIN_JS = `  function render() {
             el('span', null, t('acceptTermsCheckbox')),
           ),
           el('div', { class: 'btn-row' },
-            el('button', { type: 'button', class: 'primary', disabled: state.busy, onclick: onSignIn }, state.busy ? t('startingSignIn') : t('signInWithGoogle')),
+            el('button', {
+              type: 'button',
+              class: 'primary',
+              disabled: state.busy,
+              onclick: onSignIn,
+            }, state.busy && state.busyAction === 'login' ? t('startingSignIn') : t('signInWithGoogle')),
           ),
         ),
       );
       const featuresCard = renderFeaturesCard();
-      if (featuresCard) root.appendChild(featuresCard);
+      if (featuresCard) mainEl.appendChild(featuresCard);
       const workerCard = renderWorkerCard();
-      if (workerCard) root.appendChild(workerCard);
+      if (workerCard) mainEl.appendChild(workerCard);
       const agyCard = renderAntigravityRoutingCard();
-      if (agyCard) root.appendChild(agyCard);
+      if (agyCard) mainEl.appendChild(agyCard);
     } else {
       const modelsSection = state.eligibleModels.length
         ? el('details', {
@@ -255,7 +280,6 @@ export const ACCOUNT_APP_MAIN_JS = `  function render() {
           {
             class: state.accountEmail ? 'account-email' : 'account-email muted',
             'data-role': 'account-email',
-            title: state.accountEmail || '',
           },
           state.accountEmail || t('signedInEmailUnavailable'),
         ),
@@ -346,7 +370,10 @@ export const ACCOUNT_APP_MAIN_JS = `  function render() {
       },
         el('summary', null, t('clearConversationsSummary')),
         confirmingClearAll
-          ? el('div', { class: 'history-confirm', 'data-role': 'clear-conversations-warning', style: 'margin-top:8px' }, t('clearConversationsConfirmWarning'))
+          ? el('div', { class: 'history-confirm', 'data-role': 'clear-conversations-warning', style: 'margin-top:8px' },
+              (cState.checked && typeof cState.count === 'number')
+                ? t(cState.truncated ? 'clearConversationsConfirmWarningCountTruncated' : 'clearConversationsConfirmWarningCount', { count: cState.count })
+                : t('clearConversationsConfirmWarning'))
           : el('div', { class: 'subtitle', style: 'margin-top:6px' }, t('clearConversationsDesc')),
         (cState.checked && typeof cState.count === 'number')
           ? el('div', { class: 'subtitle', 'data-role': 'conversations-count-status', style: 'margin-top:4px' },
@@ -374,7 +401,9 @@ export const ACCOUNT_APP_MAIN_JS = `  function render() {
             'data-role': 'clear-conversations-btn',
             disabled: state.busy,
             onclick: onClearAllConversations,
-          }, confirmingClearAll ? t('clearConversationsConfirmBtn') : t('clearConversationsBtn')),
+          }, state.busy && state.busyAction === 'clear_all_conversations'
+            ? t('clearingConversations')
+            : (confirmingClearAll ? t('clearConversationsConfirmBtn') : t('clearConversationsBtn'))),
           confirmingClearAll
             ? el('button', {
                 type: 'button',
@@ -387,10 +416,10 @@ export const ACCOUNT_APP_MAIN_JS = `  function render() {
         ),
       );
 
-      root.appendChild(
+      mainEl.appendChild(
         el('div', { class: 'card' },
           el('div', { class: 'section-head' },
-            el('span', { class: 'section-title' }, t('accountSection')),
+            el('h2', { class: 'section-title' }, t('accountSection')),
             state.readOnlyExternal ? el('span', { class: 'subtitle' }, t('externalAuthBadge')) : null,
           ),
           identityRow,
@@ -402,22 +431,23 @@ export const ACCOUNT_APP_MAIN_JS = `  function render() {
       );
 
       const featuresCard = renderFeaturesCard();
-      if (featuresCard) root.appendChild(featuresCard);
+      if (featuresCard) mainEl.appendChild(featuresCard);
       const workerCard = renderWorkerCard();
-      if (workerCard) root.appendChild(workerCard);
+      if (workerCard) mainEl.appendChild(workerCard);
       const agyCard = renderAntigravityRoutingCard();
-      if (agyCard) root.appendChild(agyCard);
+      if (agyCard) mainEl.appendChild(agyCard);
 
-      root.appendChild(
+      mainEl.appendChild(
         el('div', { class: 'card' },
           el('div', { class: 'section-head' },
-            el('span', { class: 'section-title' }, t('usageAndModelsSection')),
+            el('h2', { class: 'section-title' }, t('usageAndModelsSection')),
             el('button', {
               type: 'button',
               class: 'sm',
+              'data-role': 'quota-refresh-btn',
               disabled: state.busy,
               onclick: () => callTool('gemini_account_ui_action', { action: 'refresh_quota' }),
-            }, state.busy ? t('refreshing') : t('refresh')),
+            }, state.busy && state.busyAction === 'refresh_quota' ? t('refreshing') : t('refresh')),
           ),
           quotaContent,
           modelsSection,
@@ -425,10 +455,18 @@ export const ACCOUNT_APP_MAIN_JS = `  function render() {
       );
     }
 
-    root.appendChild(runtimeUpdates());
+    mainEl.appendChild(runtimeUpdates());
     root.appendChild(
-      el('div', { class: 'foot' }, isGatewayMode ? t('footerNoteGateway') : t('footerNote')),
+      el('footer', { class: 'foot' }, isGatewayMode ? t('footerNoteGateway') : t('footerNote')),
     );
+    if (focusDesc) {
+      restoreFocusDescriptor(focusDesc);
+      if (!state.busy) pendingAsyncFocusDesc = null;
+    } else if (!state.busy && pendingAsyncFocusDesc) {
+      const pendingDesc = pendingAsyncFocusDesc;
+      pendingAsyncFocusDesc = null;
+      restoreFocusDescriptor(pendingDesc);
+    }
     reportSize();
   }
 
@@ -488,6 +526,7 @@ export const ACCOUNT_APP_MAIN_JS = `  function render() {
     if (msg.method === 'ui/notifications/tool-cancelled') {
       state.loading = false;
       state.busy = false;
+      state.busyAction = null;
       state.banner = { kind: 'info', key: 'bannerOperationCancelled' };
       render();
     }

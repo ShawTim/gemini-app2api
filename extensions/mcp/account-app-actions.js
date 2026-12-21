@@ -142,8 +142,13 @@ export const ACCOUNT_APP_ACTIONS_JS = `  async function openExternalUrl(url) {
   }
 
   async function onSubmitCallback() {
+    if (state.busy) return;
     const val = (state.callbackInput || '').trim();
-    if (!val || state.busy) return;
+    if (!val) {
+      state.banner = { kind: 'err', key: 'callbackUrlRequired' };
+      render();
+      return;
+    }
     const flowId = state.pendingLogin && state.pendingLogin.flowId;
     const res = await callTool(
       'gemini_account_ui_action',
@@ -379,13 +384,26 @@ export const ACCOUNT_APP_ACTIONS_JS = `  async function openExternalUrl(url) {
     await callTool('gemini_account_ui_action', { action: 'reset_features' });
   }
 
+  function isModeSwitchLockedByRouting() {
+    const agy = state.antigravityRouting;
+    return Boolean(
+      agy && agy.supported && (
+        typeof agy.modeSwitchLocked === 'boolean'
+          ? agy.modeSwitchLocked
+          : (agy.managedByPlugin && state.features?.profile === 'antigravity')
+      ),
+    );
+  }
+
   async function onSetConnectionMode(mode) {
     if (state.busy || (mode !== 'direct' && mode !== 'gateway') || state.connectionMode === mode) return;
-    if (state.antigravityRouting && state.antigravityRouting.supported && state.antigravityRouting.managedByPlugin) return;
+    if (isModeSwitchLockedByRouting()) return;
     state.confirmLogoutSnapshot = null;
     state.confirmTermsSnapshot = null;
     state.confirmHistorySnapshot = null;
+    state.confirmClearConversationsSnapshot = null;
     state.confirmAntigravityAction = null;
+    state.confirmClearGatewaySnapshot = null;
     await callTool('gemini_account_ui_action', {
       action: 'set_connection_mode',
       connection_mode: mode,
@@ -394,6 +412,7 @@ export const ACCOUNT_APP_ACTIONS_JS = `  async function openExternalUrl(url) {
 
   async function onSaveGatewayConfig() {
     if (state.busy) return;
+    state.confirmClearGatewaySnapshot = null;
     const urlVal = (state.gatewayUrlInput || '').trim();
     if (!urlVal) {
       state.banner = { kind: 'err', key: 'gatewayUrlRequired' };
@@ -420,17 +439,29 @@ export const ACCOUNT_APP_ACTIONS_JS = `  async function openExternalUrl(url) {
 
   async function onTestGatewayConnection() {
     if (state.busy) return;
+    state.confirmClearGatewaySnapshot = null;
     await callTool('gemini_account_ui_action', { action: 'test_gateway_connection' });
   }
 
   async function onClearGatewayConfig() {
     if (state.busy) return;
+    if (!clearGatewaySnapshotMatchesCurrent(state.confirmClearGatewaySnapshot)) {
+      state.confirmClearGatewaySnapshot = {
+        serverInstanceId: state.serverInstanceId || null,
+        gatewayUrl: (state.gateway && state.gateway.url) || '',
+      };
+      state.confirmAntigravityAction = null;
+      render();
+      return;
+    }
+    state.confirmClearGatewaySnapshot = null;
     state.confirmAntigravityAction = null;
     const res = await callTool('gemini_account_ui_action', { action: 'clear_gateway_config' });
     if (res && !res.isError) {
       state.gatewayUrlInput = '';
       state.gatewayApiKeyInput = '';
       state.gatewayClearApiKey = false;
+      state.showGatewayApiKey = false;
       state.gatewayDirty = false;
       render();
     }
@@ -455,8 +486,19 @@ export const ACCOUNT_APP_ACTIONS_JS = `  async function openExternalUrl(url) {
     await callTool('gemini_account_ui_action', { action: 'refresh_antigravity_routing' });
   }
 
-  async function onCopyAgyCliCommand() {
-    const cmd = 'npx -y mcp-gemini-app antigravity-routing disable';
+  function createAgyManualCopyInput(cmd, role) {
+    return el('input', {
+      type: 'text',
+      readonly: true,
+      value: cmd,
+      'data-role': role,
+      'aria-label': t('agyRoutingManualCopyAria'),
+      onfocus: (e) => { try { e.target.select(); } catch {} },
+      onclick: (e) => { try { e.target.select(); } catch {} },
+    });
+  }
+
+  async function copyAgyCommand(cmd, { btnRole, stateKey, failedKey, manualRole, getTimer, setTimer }) {
     let copied = false;
     try {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -465,40 +507,59 @@ export const ACCOUNT_APP_ACTIONS_JS = `  async function openExternalUrl(url) {
       }
     } catch {}
     if (!copied) copied = copyWithExecCommand(cmd);
-    if (!copied || disposed) return;
-    state.agyCliCopied = true;
-    if (agyCliCopiedTimer) clearTimeout(agyCliCopiedTimer);
-    agyCliCopiedTimer = setTimeout(() => {
-      agyCliCopiedTimer = null;
-      if (!disposed) {
-        state.agyCliCopied = false;
-        render();
+    if (disposed) return;
+    const btn = typeof root.querySelector === 'function' ? root.querySelector('[data-role="' + btnRole + '"]') : null;
+    if (!copied) {
+      state[stateKey] = false;
+      state[failedKey] = true;
+      if (btn) btn.textContent = t('agyRoutingCopyCmd');
+      state.banner = { kind: 'info', key: 'agyRoutingCopyCmdBlocked' };
+      const row = btn && btn.parentNode;
+      const box = row && row.parentNode;
+      if (box && typeof box.querySelector === 'function' && !box.querySelector('[data-role="' + manualRole + '"]')) {
+        const manualEl = createAgyManualCopyInput(cmd, manualRole);
+        box.appendChild(manualEl);
+        try { manualEl.focus(); manualEl.select(); } catch {}
       }
-    }, COPIED_LABEL_MS);
-    render();
+      updateBannerOnly();
+      return;
+    }
+    state[failedKey] = false;
+    const existingManual = typeof root.querySelector === 'function' ? root.querySelector('[data-role="' + manualRole + '"]') : null;
+    if (existingManual) existingManual.remove();
+    state[stateKey] = true;
+    if (btn) btn.textContent = t('agyRoutingCopiedCmd');
+    const prevTimer = getTimer();
+    if (prevTimer) clearTimeout(prevTimer);
+    setTimer(setTimeout(() => {
+      setTimer(null);
+      if (disposed) return;
+      state[stateKey] = false;
+      const activeBtn = typeof root.querySelector === 'function' ? root.querySelector('[data-role="' + btnRole + '"]') : null;
+      if (activeBtn) activeBtn.textContent = t('agyRoutingCopyCmd');
+    }, COPIED_LABEL_MS));
+  }
+
+  async function onCopyAgyCliCommand() {
+    return copyAgyCommand('npx -y mcp-gemini-app antigravity-routing disable', {
+      btnRole: 'agy-cli-copy-btn',
+      stateKey: 'agyCliCopied',
+      failedKey: 'agyCliCopyFailed',
+      manualRole: 'agy-cli-manual-copy',
+      getTimer: () => agyCliCopiedTimer,
+      setTimer: (v) => { agyCliCopiedTimer = v; },
+    });
   }
 
   async function onCopyAgyBridgeCommand() {
-    const cmd = 'npx -y mcp-gemini-app proxy';
-    let copied = false;
-    try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(cmd);
-        copied = true;
-      }
-    } catch {}
-    if (!copied) copied = copyWithExecCommand(cmd);
-    if (!copied || disposed) return;
-    state.agyBridgeCopied = true;
-    if (agyBridgeCopiedTimer) clearTimeout(agyBridgeCopiedTimer);
-    agyBridgeCopiedTimer = setTimeout(() => {
-      agyBridgeCopiedTimer = null;
-      if (!disposed) {
-        state.agyBridgeCopied = false;
-        render();
-      }
-    }, COPIED_LABEL_MS);
-    render();
+    return copyAgyCommand('npx -y mcp-gemini-app proxy', {
+      btnRole: 'agy-bridge-copy-btn',
+      stateKey: 'agyBridgeCopied',
+      failedKey: 'agyBridgeCopyFailed',
+      manualRole: 'agy-bridge-manual-copy',
+      getTimer: () => agyBridgeCopiedTimer,
+      setTimer: (v) => { agyBridgeCopiedTimer = v; },
+    });
   }
 
   async function onEnableAntigravityRouting() {
@@ -549,7 +610,7 @@ export const ACCOUNT_APP_ACTIONS_JS = `  async function openExternalUrl(url) {
           state.banner = null;
           render();
           if (typeof window.scrollTo === 'function') {
-            try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch {}
+            try { window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' }); } catch {}
           }
         }
       }
@@ -580,7 +641,7 @@ export const ACCOUNT_APP_ACTIONS_JS = `  async function openExternalUrl(url) {
         state.banner = null;
         render();
         if (typeof window.scrollTo === 'function') {
-          try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch {}
+          try { window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' }); } catch {}
         }
       }
     };

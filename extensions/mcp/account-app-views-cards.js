@@ -1,21 +1,14 @@
 export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(disabled) {
     const isGateway = state.connectionMode === 'gateway';
     const targetMode = isGateway ? 'direct' : 'gateway';
-    const agy = state.antigravityRouting;
-    const lockedByRouting = Boolean(
-      agy && agy.supported && (
-        typeof agy.modeSwitchLocked === 'boolean'
-          ? agy.modeSwitchLocked
-          : (agy.managedByPlugin && state.features?.profile === 'antigravity')
-      ),
-    );
+    const lockedByRouting = isModeSwitchLockedByRouting();
     const btnDisabled = Boolean(disabled || lockedByRouting);
     return el('div', { class: 'mode-bar' + (lockedByRouting ? ' locked' : ''), 'data-role': 'connection-mode-bar' },
       el('div', { class: 'mode-bar-row' },
         el('div', { class: 'mode-current' },
-          el('span', { class: 'section-title' }, t('connectionModeLabel')),
+          el('h2', { class: 'section-title' }, t('connectionModeLabel')),
           el('span', { class: 'pill info mode-active-pill', 'data-role': 'active-connection-mode' },
-            el('span', { class: 'dot' }),
+            el('span', { class: 'dot', 'aria-hidden': 'true' }),
             isGateway ? t('modeGateway') : t('modeDirectOAuth'),
           ),
         ),
@@ -50,7 +43,7 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
       cards.push(
         el('div', { class: 'card', 'data-role': 'history-off-card' },
           el('div', { class: 'section-head' },
-            el('span', { class: 'section-title' }, t('historyOffTitle')),
+            el('h2', { class: 'section-title' }, t('historyOffTitle')),
             el('span', { class: 'pill warn', 'data-role': 'history-status', 'data-history-state': 'off' }, t('historyLabelOff')),
           ),
           el('div', { class: 'history-confirm', 'data-role': 'history-off-warning' }, t('historyOffWarning')),
@@ -95,14 +88,14 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
       cards.push(
         el('div', { class: 'card', 'data-role': 'memory-on-card' },
           el('div', { class: 'section-head' },
-            el('span', { class: 'section-title' }, t('memoryOnTitle')),
-            el('span', { class: 'pill warn', 'data-role': 'memory-status', 'data-memory-state': 'on' }, 'ON'),
+            el('h2', { class: 'section-title' }, t('memoryOnTitle')),
+            el('span', { class: 'pill warn', 'data-role': 'memory-status', 'data-memory-state': 'on' }, t('memoryLabelOn')),
           ),
           el('div', { class: 'history-confirm', 'data-role': 'memory-on-warning' }, t('memoryOnWarning')),
           el('div', { class: 'btn-row' },
             el('button', {
               type: 'button',
-              class: 'danger sm',
+              class: 'sm',
               'data-role': 'memory-turn-off-btn',
               disabled: state.busy,
               onclick: onTurnOffMemory,
@@ -122,8 +115,8 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
       cards.push(
         el('div', { class: 'card', 'data-role': 'privacy-incomplete-card' },
           el('div', { class: 'section-head' },
-            el('span', { class: 'section-title' }, t('privacyCheckIncompleteTitle')),
-            el('span', { class: 'pill warn', 'data-role': 'privacy-incomplete-pill' }, '?'),
+            el('h2', { class: 'section-title' }, t('privacyCheckIncompleteTitle')),
+            el('span', { class: 'pill warn', 'data-role': 'privacy-incomplete-pill' }, t('privacyIncompletePill')),
           ),
           el('div', { class: 'history-confirm', 'data-role': 'privacy-incomplete-warning' }, t('privacyCheckIncompleteBody')),
           el('div', { class: 'btn-row' },
@@ -180,21 +173,39 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
           state.gatewayClearApiKey = false;
         }
       }
+      const dirtyNoteEl = root.querySelector('[data-role="gateway-dirty-note"]');
+      if (dirtyNoteEl) {
+        dirtyNoteEl.style.display = state.gatewayDirty ? '' : 'none';
+      }
+      if (!clearGatewaySnapshotMatchesCurrent(state.confirmClearGatewaySnapshot)) {
+        const confirmNote = root.querySelector('[data-role="gateway-clear-confirm-note"]');
+        if (confirmNote) confirmNote.style.display = 'none';
+        const cancelClearBtn = root.querySelector('[data-role="gateway-clear-cancel-btn"]');
+        if (cancelClearBtn) cancelClearBtn.style.display = 'none';
+        const clearBtn = root.querySelector('[data-role="gateway-clear-btn"]');
+        if (clearBtn) clearBtn.textContent = t('gatewayClearBtn');
+      }
     };
     const urlInput = el('input', {
-      type: 'text',
+      id: 'gateway-url-input',
+      type: 'url',
+      inputmode: 'url',
+      autocomplete: 'url',
+      autocorrect: 'off',
+      autocapitalize: 'none',
+      spellcheck: 'false',
       'data-role': 'gateway-url-input',
-      'aria-label': t('gatewayUrlLabel'),
       placeholder: 'http://127.0.0.1:18989',
       value: state.gatewayUrlInput,
       disabled: state.busy || Boolean(state.features && state.features.corrupt),
       oninput: (e) => {
         state.gatewayUrlInput = e.target.value;
         state.gatewayDirty = true;
+        state.confirmClearGatewaySnapshot = null;
         syncGatewayDirtyDom();
       },
       onkeydown: (e) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Enter' && !e.isComposing) {
           e.preventDefault();
           onSaveGatewayConfig();
         }
@@ -204,28 +215,54 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
       ? t('gatewayApiKeySavedPlaceholder', { mask: gw.apiKeyMask })
       : t('gatewayApiKeyOptionalPlaceholder');
     const keyInput = el('input', {
-      type: 'password',
+      id: 'gateway-apikey-input',
+      type: state.showGatewayApiKey ? 'text' : 'password',
       'data-role': 'gateway-apikey-input',
-      'aria-label': t('gatewayApiKeyLabel'),
       autocomplete: 'off',
+      autocorrect: 'off',
+      autocapitalize: 'none',
+      spellcheck: 'false',
       placeholder: keyPlaceholder,
       value: state.gatewayApiKeyInput,
       disabled: state.busy || Boolean(state.features && state.features.corrupt),
       oninput: (e) => {
         state.gatewayApiKeyInput = e.target.value;
         state.gatewayDirty = true;
+        state.confirmClearGatewaySnapshot = null;
         if (state.gatewayApiKeyInput) {
           state.gatewayClearApiKey = false;
         }
         syncGatewayDirtyDom();
       },
       onkeydown: (e) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Enter' && !e.isComposing) {
           e.preventDefault();
           onSaveGatewayConfig();
         }
       },
     });
+    const keyVisibilityBtn = el('button', {
+      type: 'button',
+      class: 'sm',
+      'data-role': 'gateway-apikey-visibility-btn',
+      'aria-pressed': state.showGatewayApiKey ? 'true' : 'false',
+      'aria-controls': 'gateway-apikey-input',
+      disabled: state.busy || Boolean(state.features && state.features.corrupt),
+      onclick: (e) => {
+        state.showGatewayApiKey = !state.showGatewayApiKey;
+        const nextType = state.showGatewayApiKey ? 'text' : 'password';
+        const inputEl = root.querySelector('[data-role="gateway-apikey-input"]');
+        if (inputEl) {
+          inputEl.type = nextType;
+          if (typeof inputEl.setAttribute === 'function') inputEl.setAttribute('type', nextType);
+        }
+        const btnEl = e.currentTarget || e.target;
+        if (btnEl) {
+          btnEl.setAttribute('aria-pressed', state.showGatewayApiKey ? 'true' : 'false');
+          btnEl.textContent = state.showGatewayApiKey ? t('gatewayApiKeyHide') : t('gatewayApiKeyShow');
+        }
+      },
+    }, state.showGatewayApiKey ? t('gatewayApiKeyHide') : t('gatewayApiKeyShow'));
     const clearKeyRow = gw.hasApiKey
       ? el('label', {
           class: 'check-row',
@@ -240,6 +277,7 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
             onchange: (e) => {
               state.gatewayClearApiKey = Boolean(e.target.checked);
               state.gatewayDirty = true;
+              state.confirmClearGatewaySnapshot = null;
               syncGatewayDirtyDom();
             },
           }),
@@ -247,21 +285,30 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
         )
       : null;
 
+    const clearGatewayConfirmActive = clearGatewaySnapshotMatchesCurrent(state.confirmClearGatewaySnapshot);
     return el('div', { class: 'card', 'data-role': 'gateway-config-card' },
       el('div', { class: 'section-head' },
-        el('span', { class: 'section-title' }, t('gatewaySection')),
+        el('h2', { class: 'section-title' }, t('gatewaySection')),
         el('span', { class: 'subtitle' }, 'gemini-app2api'),
       ),
       el('div', { class: 'subtitle' }, t('gatewayIntro')),
       el('div', { class: 'field-group' },
-        el('label', { class: 'field-label' }, t('gatewayUrlLabel')),
+        el('label', { class: 'field-label', for: 'gateway-url-input' }, t('gatewayUrlLabel')),
         urlInput,
       ),
       el('div', { class: 'field-group' },
-        el('label', { class: 'field-label' }, t('gatewayApiKeyLabel')),
-        keyInput,
+        el('label', { class: 'field-label', for: 'gateway-apikey-input' }, t('gatewayApiKeyLabel')),
+        el('div', { class: 'input-row' }, keyInput, keyVisibilityBtn),
       ),
       clearKeyRow,
+      el('div', {
+        class: 'dirty-note',
+        'data-role': 'gateway-dirty-note',
+        ...(state.gatewayDirty ? {} : { style: 'display:none' }),
+      }, t('gatewayUnsavedChanges')),
+      clearGatewayConfirmActive
+        ? el('div', { class: 'history-notice', 'data-role': 'gateway-clear-confirm-note' }, t('gatewayClearConfirmDesc'))
+        : null,
       el('div', { class: 'btn-row' },
         el('button', {
           type: 'button',
@@ -269,7 +316,7 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
           'data-role': 'gateway-save-btn',
           disabled: state.busy || Boolean(state.features && state.features.corrupt),
           onclick: onSaveGatewayConfig,
-        }, state.busy ? t('gatewaySaving') : t('gatewaySaveAndTest')),
+        }, state.busy && state.busyAction === 'save_gateway_config' ? t('gatewaySaving') : t('gatewaySaveAndTest')),
         gw.configured
           ? el('button', {
               type: 'button',
@@ -285,7 +332,16 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
               'data-role': 'gateway-clear-btn',
               disabled: state.busy,
               onclick: onClearGatewayConfig,
-            }, t('gatewayClearBtn'))
+            }, clearGatewayConfirmActive ? t('gatewayClearConfirmBtn') : t('gatewayClearBtn'))
+          : null,
+        clearGatewayConfirmActive
+          ? el('button', {
+              type: 'button',
+              class: 'sm',
+              'data-role': 'gateway-clear-cancel-btn',
+              disabled: state.busy,
+              onclick: () => { state.confirmClearGatewaySnapshot = null; render(); scheduleAutoRefresh(); },
+            }, t('cancel'))
           : null,
       ),
       state.directAccountPreserved || state.signedIn ? el('div', { class: 'subtitle' }, t('gatewayDirectPreservedHint')) : null,
@@ -298,8 +354,8 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
     if (key === 'ultra') return 'Google AI Ultra';
     if (key === 'pro') return 'Google AI Pro';
     if (key === 'plus') return 'Google AI Plus';
-    if (key === 'free') return 'Free';
-    return String(tier || 'Unknown');
+    if (key === 'free') return t('tierFree');
+    return tier ? String(tier) : t('tierUnknown');
   }
 
   function renderTierQuotaGroup(tierInfo) {
@@ -444,14 +500,14 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
 
     return el('div', { class: 'card', 'data-role': 'gateway-pool-card' },
       el('div', { class: 'section-head' },
-        el('span', { class: 'section-title' }, t('gatewayPoolSection')),
+        el('h2', { class: 'section-title' }, t('gatewayPoolSection')),
         el('button', {
           type: 'button',
           class: 'sm',
           'data-role': 'gateway-refresh-btn',
           disabled: state.busy || state.gatewayDirty,
           onclick: () => callTool('gemini_account_ui_action', { action: 'refresh_quota' }),
-        }, state.busy ? t('refreshing') : t('refresh')),
+        }, state.busy && state.busyAction === 'refresh_quota' ? t('refreshing') : t('refresh')),
       ),
       bodyNode,
       modelsSection,
@@ -501,7 +557,9 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
     const selectEl = el(
       'select',
       {
-        'aria-label': t('workerDefaultModelAria'),
+        id: 'worker-default-model-select',
+        'aria-labelledby': 'worker-default-model-label',
+        'aria-describedby': 'worker-default-model-desc',
         'data-role': 'worker-default-model',
         disabled: state.busy || Boolean(features.corrupt) || !workerEnabled || (isGateway && !gw.configured),
         onchange: (e) => onSetDefaultModel(e.target.value),
@@ -518,14 +576,14 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
       role: 'switch',
       'data-feature-toggle': 'worker',
       'aria-checked': workerEnabled ? 'true' : 'false',
-      'aria-label': t('workerToggleAria'),
+      'aria-labelledby': 'worker-section-title',
       disabled: state.busy || Boolean(features.corrupt),
       onclick: () => onToggleFeature('worker', !workerEnabled),
-    }, el('span', { class: 'switch-knob' }));
+    }, el('span', { class: 'switch-knob', 'aria-hidden': 'true' }));
 
     return el('div', { class: 'card' },
       el('div', { class: 'section-head' },
-        el('span', { class: 'section-title' }, t('workerSection')),
+        el('h2', { id: 'worker-section-title', class: 'section-title' }, t('workerSection')),
         el('div', { class: 'btn-row' },
           el('span', { class: 'subtitle' }, 'gemini-app-worker'),
           workerToggle,
@@ -533,8 +591,8 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
       ),
       el('div', { class: 'feature-row' },
         el('div', { class: 'feature-info' },
-          el('div', { class: 'feature-name' }, t('workerDefaultModel')),
-          el('div', { class: 'feature-desc' }, t('workerDefaultModelDesc')),
+          el('div', { id: 'worker-default-model-label', class: 'feature-name' }, t('workerDefaultModel')),
+          el('div', { id: 'worker-default-model-desc', class: 'feature-desc' }, t('workerDefaultModelDesc')),
         ),
         selectEl,
       ),
@@ -560,26 +618,30 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
       const keys = FEATURE_I18N_KEYS[item.id];
       const featureLabel = keys ? t(keys[0]) : String(item.label || item.id);
       const featureDesc = keys ? t(keys[1]) : String(item.description || '');
+      const labelId = 'feature-label-' + String(item.id);
+      const descId = 'feature-desc-' + String(item.id);
       const toggle = el('button', {
         type: 'button',
         class: 'switch',
         role: 'switch',
+        'data-feature-toggle': String(item.id),
         'aria-checked': checked ? 'true' : 'false',
-        'aria-label': featureLabel,
+        'aria-labelledby': labelId,
+        ...(featureDesc ? { 'aria-describedby': descId } : {}),
         disabled: state.busy || Boolean(features.corrupt),
         onclick: () => onToggleFeature(item.id, !checked),
-      }, el('span', { class: 'switch-knob' }));
+      }, el('span', { class: 'switch-knob', 'aria-hidden': 'true' }));
       return el('div', { class: 'feature-row', 'data-feature': String(item.id) },
         el('div', { class: 'feature-info' },
-          el('div', { class: 'feature-name' }, featureLabel),
-          el('div', { class: 'feature-desc' }, featureDesc),
+          el('div', { id: labelId, class: 'feature-name' }, featureLabel),
+          el('div', { id: descId, class: 'feature-desc' }, featureDesc),
         ),
         toggle,
       );
     });
     return el('div', { class: 'card' },
       el('div', { class: 'section-head' },
-        el('span', { class: 'section-title' }, t('toolRoutingSection')),
+        el('h2', { class: 'section-title' }, t('toolRoutingSection')),
         features.profile && features.profile !== 'default'
           ? el('span', { class: 'subtitle' }, t('profileBadge', { profile: String(features.profile) }))
           : null,
@@ -622,11 +684,17 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
 
   function updateBannerOnly() {
     const existing = root.querySelector('[data-role="banner"]');
+    const container = root.querySelector('main') || root;
     if (state.banner) {
-      const node = el('div', { class: 'banner ' + state.banner.kind, 'data-role': 'banner' }, resolveBannerText(state.banner));
+      const node = el('div', {
+        class: 'banner ' + state.banner.kind,
+        role: state.banner.kind === 'err' ? 'alert' : 'status',
+        'data-role': 'banner',
+      }, resolveBannerText(state.banner));
       if (existing) existing.replaceWith(node);
-      else if (root.children.length > 1) root.insertBefore(node, root.children[1]);
-      else root.appendChild(node);
+      else if (container === root && root.children.length > 1) root.insertBefore(node, root.children[1]);
+      else if (container !== root && container.children && container.children.length > 0) container.insertBefore(node, container.children[0]);
+      else container.appendChild(node);
     } else if (existing) {
       existing.remove();
     }
@@ -656,16 +724,28 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
     const button = (label, onclick) => el('button', {type:'button',class:'sm',onclick}, label);
     const info = updateInfo;
     return el('div', { class: 'card', 'data-role': 'runtime-update' },
-      el('div', { class: 'section-head' }, el('span', {class:'section-title'}, t('updateTitle')),
+      el('div', { class: 'section-head' }, el('h2', { class: 'section-title' }, t('updateTitle')),
         el('button', {type:'button',class:'sm',disabled:versionBusy,onclick:()=>checkRuntime(true)}, t(versionBusy ? 'versionChecking' : 'checkVersion'))),
       info && el('div', { class:'subtitle',role:'status'}, info.latest ? t(info.available ? 'versionNew' : 'versionCurrent', info) : t('versionOffline')),
       el('div', { class:'subtitle' }, t('versionGuide')),
       el('div', { class:'btn-row' }, button(t('updateNotes'), () => sendRequest('ui/open-link', {url:'https://github.com/ShawTim/gemini-app2api/releases/latest'}).catch(()=>{})),
-        button(t('copyPackage'), async e => {
-          const value = 'mcp-gemini-app@latest', target = e.currentTarget;
-          try { await navigator.clipboard.writeText(value); } catch { if (!copyWithExecCommand(value)) return; }
-          target.textContent = t('packageCopied');
-        })));
+        el('button', {
+          type: 'button',
+          class: 'sm',
+          'data-role': 'copy-package-btn',
+          onclick: async (e) => {
+            const value = 'mcp-gemini-app@latest', target = e.currentTarget || e.target;
+            try { await navigator.clipboard.writeText(value); } catch { if (!copyWithExecCommand(value)) return; }
+            target.textContent = t('packageCopied');
+            if (pkgCopiedResetTimer) clearTimeout(pkgCopiedResetTimer);
+            pkgCopiedResetTimer = setTimeout(() => {
+              pkgCopiedResetTimer = null;
+              if (disposed) return;
+              const activeBtn = typeof root.querySelector === 'function' ? root.querySelector('[data-role="copy-package-btn"]') : target;
+              if (activeBtn) activeBtn.textContent = t('copyPackage');
+            }, COPIED_LABEL_MS);
+          },
+        }, t('copyPackage'))));
   }
   function renderLangSwitch() {
     const active = currentLocale();

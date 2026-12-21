@@ -16,8 +16,9 @@ test('routing and observed model evidence stay separate; absent readiness is unk
 
 test('human-readable units never replace or round the original millisecond value', () => {
   const f = fixture();
-  assert.match(f.readableMilliseconds(92000), /^92000 ms = 92 s/);
-  assert.match(f.readableMilliseconds(1234), /^1234 ms = 1\.234 s/);
+  assert.equal(f.readableMilliseconds(92000), '92000 ms = 92 s = 1.53 min');
+  assert.equal(f.readableMilliseconds(1234), '1234 ms = 1.234 s = 0.02 min');
+  assert.equal(f.readableMilliseconds(3600000), '3600000 ms = 3600 s = 60 min = 1 h');
   assert.equal(f.readableMilliseconds(''), 'Enter whole milliseconds.');
 });
 

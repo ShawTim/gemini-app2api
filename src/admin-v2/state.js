@@ -160,7 +160,14 @@ function formatBytes(bytes) {
   while (value >= 1024 && idx < units.length - 1) { value /= 1024; idx++; }
   return `${num(Math.round(value * 10) / 10)} ${units[idx]}`;
 }
-function readableMilliseconds(value) { return finite(value) && Number.isInteger(value) && value >= 0 ? `${value} ms = ${value / 1000} s = ${value / 60000} min` : L('Enter whole milliseconds.', '請輸入整數毫秒。'); }
+function readableMilliseconds(value) {
+  if (!finite(value) || !Number.isInteger(value) || value < 0) return L('Enter whole milliseconds.', '請輸入整數毫秒。');
+  const round2 = n => String(Math.round(n * 100) / 100);
+  const sec = value / 1000;
+  const parts = [`${value} ms`, `${Number.isInteger(sec) || sec < 10 ? sec : round2(sec)} s`, `${round2(value / 60000)} min`];
+  if (value >= 3600000) parts.push(`${round2(value / 3600000)} h`);
+  return parts.join(' = ');
+}
 
 function telemetryErrorLabel(category) {
   return ({
@@ -275,7 +282,27 @@ const descriptions = {
 function routeHash(route, params = {}) { const query = new URLSearchParams(); for (const [key, value] of Object.entries(params)) if (typeof value === 'string' && value) query.set(key, value.slice(0, 180)); return `#${route}${query.size ? `?${query}` : ''}`; }
 function readRouteHash() { const [name, query = ''] = location.hash.slice(1).split('?'); return { route: Object.hasOwn(descriptions, name) ? name : 'accounts', params: new URLSearchParams(query) }; }
 
-function toast(message) { const target = $('toast'); target.textContent = message; target.hidden = false; clearTimeout(toast.timer); toast.timer = setTimeout(() => { target.hidden = true; }, 5000); }
+function toast(message) {
+  const dialog = $('action-dialog');
+  const mainToast = $('toast');
+  if (dialog?.open) {
+    clearTimeout(toast.dialogTimer);
+    let target = $('dialog-toast');
+    if (!target || !dialog.contains(target)) {
+      target = el('div', { id: 'dialog-toast', class: 'dialog-toast', role: 'status', 'aria-live': 'polite', hidden: true });
+      dialog.append(target);
+    }
+    target.textContent = message;
+    target.hidden = false;
+    toast.dialogTimer = setTimeout(() => { target.hidden = true; }, 5000);
+    return;
+  }
+  if (!mainToast) return;
+  clearTimeout(toast.timer);
+  mainToast.textContent = message;
+  mainToast.hidden = false;
+  toast.timer = setTimeout(() => { mainToast.hidden = true; }, 5000);
+}
 async function copy(value, message = t('copied')) { try { await navigator.clipboard.writeText(value); toast(message); return true; } catch { toast(t('copyFailed')); return false; } }
 function download(name, data) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -421,7 +448,7 @@ async function api(path, { method = 'GET', data, signal, onResponse } = {}) {
 
 function closeDialog() {
   const dialog = $('action-dialog'); const focus = D.returnFocus;
-  D.generation++; D.busy = false; D.cleanup?.(); D.cleanup = null;
+  D.generation++; D.busy = false; D.cleanup?.(); D.cleanup = null; clearTimeout(toast.dialogTimer);
   if (dialog.open) dialog.close(); dialog.replaceChildren();
   if (focus && focus !== document.body && focus.isConnected && !focus.disabled && focus.getClientRects?.().length) focus.focus({ preventScroll: true }); else if (D.returnSelector && [...document.querySelectorAll(D.returnSelector.selector)].some(node => node.getClientRects().length)) restoreFocus(D.returnSelector); else (S.selectedAccountId && !$('account-drawer')?.hidden ? $('account-drawer') : $('main'))?.focus({ preventScroll: true });
 }
@@ -437,11 +464,20 @@ function openDialog(title, description, content, onSubmit, submitText = t('confi
     event.preventDefault(); if (!onSubmit || D.busy || generation !== D.generation) return;
     D.busy = true; error.hidden = true; cancel.disabled = true; submit.disabled = true; submit.textContent = t('loading');
     const epoch = S.epoch;
-    try { const result = await onSubmit(); if (generation === D.generation && epoch === S.epoch && result !== false) closeDialog(); }
+    try {
+      const result = await onSubmit();
+      if (generation === D.generation && epoch === S.epoch && result !== false) {
+        const dt = $('dialog-toast');
+        const pendingMsg = dt && !dt.hidden && dt.textContent ? dt.textContent : '';
+        closeDialog();
+        if (pendingMsg) toast(pendingMsg);
+      }
+    }
     catch (err) { if (generation === D.generation && epoch === S.epoch && S.authenticated) { error.textContent = safeError(err); error.hidden = false; error.setAttribute('tabindex', '-1'); error.focus(); } }
     finally { if (generation === D.generation) { D.busy = false; cancel.disabled = false; submit.disabled = false; submit.textContent = submitText; } }
   } }, el('h2', { id: 'dialog-title' }, title), el('p', { id: 'dialog-description' }, description), content, error, el('div', { class: 'dialog-actions' }, cancel, onSubmit && submit));
-  dialog.replaceChildren(form); if (!dialog.open) dialog.showModal(); cancel.focus();
+  const dialogToast = el('div', { id: 'dialog-toast', class: 'dialog-toast', role: 'status', 'aria-live': 'polite', hidden: true });
+  dialog.replaceChildren(form, dialogToast); if (!dialog.open) dialog.showModal(); cancel.focus();
   return form;
 }
 function confirmDialog(title, description, context, action, submitText = t('confirm'), danger = false) {
@@ -449,7 +485,7 @@ function confirmDialog(title, description, context, action, submitText = t('conf
 }
 function labelDialog(title, description, value, submitText, action) {
   const input = el('input', { id: 'dialog-label', name: 'label', required: true, maxlength: '120', value, autocomplete: 'off' });
-  openDialog(title, description, el('label', {}, t('label'), input), async () => { const label = input.value.trim(); if (!label) { input.setCustomValidity(L('Enter a label.', '請輸入標籤。')); input.reportValidity(); return false; } return action(label); }, submitText);
+  openDialog(title, description, el('label', { for: 'dialog-label' }, t('label'), input), async () => { const label = input.value.trim(); if (!label) { input.setCustomValidity(L('Enter a label.', '請輸入標籤。')); input.reportValidity(); return false; } return action(label); }, submitText);
   input.addEventListener('input', () => input.setCustomValidity('')); input.focus();
 }
 async function mutationDone(message = t('saved')) { closeDialog(); toast(DEMO ? `${t('demo')} · ${message}` : message); await hooks.refresh(); }

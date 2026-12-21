@@ -64,6 +64,65 @@ export function renderAccountAppRuntimeScript({ serializedI18n, avatarDataUri })
     return String(banner.text || '');
   }
 
+  function prefersReducedMotion() {
+    try {
+      return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch {
+      return false;
+    }
+  }
+
+  function isInsideRoot(node) {
+    let cur = node;
+    while (cur) {
+      if (cur === root) return true;
+      cur = cur.parentNode || null;
+    }
+    return false;
+  }
+
+  function captureFocusDescriptor() {
+    try {
+      const active = document.activeElement;
+      if (!active || active === root || !isInsideRoot(active)) return null;
+      const getAttr = (k) => (typeof active.getAttribute === 'function' ? active.getAttribute(k) : null);
+      const id = active.id || getAttr('id') || null;
+      const role = getAttr('data-role');
+      const lang = getAttr('data-lang');
+      const featureToggle = getAttr('data-feature-toggle');
+      const mode = getAttr('data-mode');
+      const selectionStart = typeof active.selectionStart === 'number' ? active.selectionStart : null;
+      const selectionEnd = typeof active.selectionEnd === 'number' ? active.selectionEnd : null;
+      if (!id && !role && !featureToggle) return null;
+      return { id, role, lang, featureToggle, mode, selectionStart, selectionEnd };
+    } catch {
+      return null;
+    }
+  }
+
+  function restoreFocusDescriptor(desc) {
+    if (!desc) return;
+    let selector = null;
+    if (desc.id) selector = '[id="' + String(desc.id).replace(/"/g, '') + '"]';
+    else if (desc.role && desc.lang) selector = '[data-role="' + String(desc.role).replace(/"/g, '') + '"][data-lang="' + String(desc.lang).replace(/"/g, '') + '"]';
+    else if (desc.featureToggle) selector = '[data-feature-toggle="' + String(desc.featureToggle).replace(/"/g, '') + '"]';
+    else if (desc.role && desc.mode) selector = '[data-role="' + String(desc.role).replace(/"/g, '') + '"][data-mode="' + String(desc.mode).replace(/"/g, '') + '"]';
+    else if (desc.role) selector = '[data-role="' + String(desc.role).replace(/"/g, '') + '"]';
+    if (!selector || typeof root.querySelector !== 'function') return;
+    const target = root.querySelector(selector);
+    if (!target || target.disabled || typeof target.focus !== 'function') return;
+    try {
+      target.focus();
+      if (
+        typeof desc.selectionStart === 'number' &&
+        typeof desc.selectionEnd === 'number' &&
+        typeof target.setSelectionRange === 'function'
+      ) {
+        target.setSelectionRange(desc.selectionStart, desc.selectionEnd);
+      }
+    } catch {}
+  }
+
   function setManualLocale(nextLang) {
     if (nextLang !== 'en' && nextLang !== 'zh-HK' && nextLang !== 'zh-CN') return;
     manualLocale = nextLang;
@@ -113,15 +172,18 @@ export function renderAccountAppRuntimeScript({ serializedI18n, avatarDataUri })
   let lastDirectQuotaSyncedAt = 0;
   let lastGatewayQuotaSyncedAt = 0;
   let copiedResetTimer = null;
+  let pkgCopiedResetTimer = null;
   let agyCliCopiedTimer = null;
   let agyBridgeCopiedTimer = null;
   let resizeObserver = null;
   let activePendingFlowDomId = null;
   let activePendingFlowHasUrl = false;
+  let pendingAsyncFocusDesc = null;
 
   let state = {
     loading: true,
     busy: false,
+    busyAction: null,
     connectionMode: 'direct',
     gateway: {
       configured: false,
@@ -142,6 +204,8 @@ export function renderAccountAppRuntimeScript({ serializedI18n, avatarDataUri })
     gatewayApiKeyInput: '',
     gatewayClearApiKey: false,
     gatewayDirty: false,
+    showGatewayApiKey: false,
+    confirmClearGatewaySnapshot: null,
     directAccountPreserved: false,
     signedIn: false,
     readOnlyExternal: false,
@@ -177,7 +241,9 @@ export function renderAccountAppRuntimeScript({ serializedI18n, avatarDataUri })
     antigravityPendingRestart: null, // null | 'enabled' | 'synced' | 'disabled'
     antigravityRestartDismissed: false,
     agyCliCopied: false,
+    agyCliCopyFailed: false,
     agyBridgeCopied: false,
+    agyBridgeCopyFailed: false,
     banner: null,
     openDetails: {
       pendingCallback: false,
@@ -200,7 +266,7 @@ export function renderAccountAppRuntimeScript({ serializedI18n, avatarDataUri })
         if (v === undefined || v === null || v === false) continue;
         if (k === 'class') node.className = v;
         else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
-        else if (k in node && k !== 'list' && k !== 'type') node[k] = v;
+        else if (k in node && k !== 'list' && k !== 'type' && k !== 'spellcheck') node[k] = v;
         else node.setAttribute(k, v === true ? '' : String(v));
       }
     }
@@ -296,16 +362,19 @@ export function renderAccountAppRuntimeScript({ serializedI18n, avatarDataUri })
 
   function clearManualCopyState() {
     clearCopiedResetTimer();
-    if (agyCliCopiedTimer) {
-      clearTimeout(agyCliCopiedTimer);
-      agyCliCopiedTimer = null;
-    }
-    if (agyBridgeCopiedTimer) {
-      clearTimeout(agyBridgeCopiedTimer);
-      agyBridgeCopiedTimer = null;
-    }
     state.manualCopyFlowId = null;
     state.copiedFlowId = null;
+  }
+
+  function clearGatewaySnapshotMatchesCurrent(snap) {
+    return Boolean(
+      snap &&
+      state.connectionMode === 'gateway' &&
+      state.gateway &&
+      state.gateway.configured &&
+      snap.gatewayUrl === (state.gateway.url || '') &&
+      (!snap.serverInstanceId || !state.serverInstanceId || snap.serverInstanceId === state.serverInstanceId),
+    );
   }
 
   function clearPolling() {
@@ -347,13 +416,18 @@ export function renderAccountAppRuntimeScript({ serializedI18n, avatarDataUri })
     if (disposed || !initialized || state.loading || state.busy) return false;
     if (pollInFlight || autoRefreshInFlight || isPendingOAuthFlow()) return false;
     if (typeof document.hidden === 'boolean' && document.hidden) return false;
-    if (state.confirmAntigravityAction) return false;
+    if (state.confirmAntigravityAction || clearGatewaySnapshotMatchesCurrent(state.confirmClearGatewaySnapshot)) return false;
     if (state.connectionMode === 'gateway') {
       if (!state.gateway || !state.gateway.configured || !state.gateway.connected || state.gatewayDirty) return false;
       return true;
     }
     if (!state.signedIn) return false;
-    if (snapshotMatchesCurrent(state.confirmLogoutSnapshot) || snapshotMatchesCurrent(state.confirmTermsSnapshot) || snapshotMatchesCurrent(state.confirmHistorySnapshot)) return false;
+    if (
+      snapshotMatchesCurrent(state.confirmLogoutSnapshot) ||
+      snapshotMatchesCurrent(state.confirmTermsSnapshot) ||
+      snapshotMatchesCurrent(state.confirmHistorySnapshot) ||
+      snapshotMatchesCurrent(state.confirmClearConversationsSnapshot)
+    ) return false;
     return true;
   }
 
@@ -444,6 +518,10 @@ export function renderAccountAppRuntimeScript({ serializedI18n, avatarDataUri })
     clearPolling();
     clearAutoRefresh();
     clearCopiedResetTimer();
+    if (pkgCopiedResetTimer) {
+      clearTimeout(pkgCopiedResetTimer);
+      pkgCopiedResetTimer = null;
+    }
     if (agyCliCopiedTimer) {
       clearTimeout(agyCliCopiedTimer);
       agyCliCopiedTimer = null;

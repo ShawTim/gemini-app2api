@@ -63,7 +63,7 @@ export const ACCOUNT_APP_VIEWS_ANTIGRAVITY_JS = `  function renderAntigravityRes
       pillText = t('agyRoutingRestartBadge');
     } else if (isPendingRestart && agy.enabled) {
       pillClass = 'warn';
-      pillText = t('agyRoutingPillEnabled');
+      pillText = t('agyRoutingPillConfigured');
     } else if (agy.enabled && agy.managedByPlugin) {
       pillClass = 'ok';
       pillText = t('agyRoutingPillEnabled');
@@ -109,7 +109,6 @@ export const ACCOUNT_APP_VIEWS_ANTIGRAVITY_JS = `  function renderAntigravityRes
     const restartStepper = isPendingRestart
       ? el('div', {
           class: 'agy-stepper pending',
-          role: 'alert',
           'data-role': 'agy-restart-stepper',
         },
           el('div', { class: 'agy-stepper-head' },
@@ -166,7 +165,12 @@ export const ACCOUNT_APP_VIEWS_ANTIGRAVITY_JS = `  function renderAntigravityRes
           preEnableHint = el('div', { class: 'agy-bridge-box', 'data-role': 'agy-direct-hint' },
             el('div', { class: 'agy-bridge-label' }, t('agyRoutingBridgeStopped')),
             el('div', { class: 'agy-cli-cmd-row' },
-              el('code', { class: 'agy-cli-code' }, 'npx -y mcp-gemini-app proxy'),
+              el('code', {
+                class: 'agy-cli-code',
+                tabindex: '0',
+                role: 'region',
+                'aria-label': t('agyRoutingBridgeCmdAria'),
+              }, 'npx -y mcp-gemini-app proxy'),
               el('button', {
                 type: 'button',
                 class: 'sm',
@@ -181,6 +185,7 @@ export const ACCOUNT_APP_VIEWS_ANTIGRAVITY_JS = `  function renderAntigravityRes
                 onclick: onRefreshAntigravityRouting,
               }, t('agyRoutingBridgeCheckBtn')),
             ),
+            state.agyBridgeCopyFailed ? createAgyManualCopyInput('npx -y mcp-gemini-app proxy', 'agy-bridge-manual-copy') : null,
           );
         }
       } else if (isGateway && !gw.configured) {
@@ -336,7 +341,12 @@ export const ACCOUNT_APP_VIEWS_ANTIGRAVITY_JS = `  function renderAntigravityRes
         },
           el('summary', null, t('agyRoutingCliTip')),
           el('div', { class: 'agy-cli-cmd-row' },
-            el('code', { class: 'agy-cli-code' }, 'npx -y mcp-gemini-app antigravity-routing disable'),
+            el('code', {
+              class: 'agy-cli-code',
+              tabindex: '0',
+              role: 'region',
+              'aria-label': t('agyRoutingCliCmdAria'),
+            }, 'npx -y mcp-gemini-app antigravity-routing disable'),
             el('button', {
               type: 'button',
               class: 'sm',
@@ -344,6 +354,7 @@ export const ACCOUNT_APP_VIEWS_ANTIGRAVITY_JS = `  function renderAntigravityRes
               onclick: onCopyAgyCliCommand,
             }, state.agyCliCopied ? t('agyRoutingCopiedCmd') : t('agyRoutingCopyCmd')),
           ),
+          state.agyCliCopyFailed ? createAgyManualCopyInput('npx -y mcp-gemini-app antigravity-routing disable', 'agy-cli-manual-copy') : null,
         )
       : null;
 
@@ -355,10 +366,10 @@ export const ACCOUNT_APP_VIEWS_ANTIGRAVITY_JS = `  function renderAntigravityRes
 
     return el('div', { class: cardClass, 'data-role': 'antigravity-routing-card' },
       el('div', { class: 'section-head' },
-        el('span', { class: 'section-title' }, t('agyRoutingSection')),
-        el('span', { class: 'pill ' + pillClass, 'data-role': 'antigravity-routing-pill' }, el('span', { class: 'dot' }), pillText),
+        el('h2', { class: 'section-title' }, t('agyRoutingSection')),
+        el('span', { class: 'pill ' + pillClass, 'data-role': 'antigravity-routing-pill' }, el('span', { class: 'dot', 'aria-hidden': 'true' }), pillText),
       ),
-      el('div', { class: 'subtitle' }, t(!isGateway && inProcessBridge ? 'agyRoutingDirectIntro' : 'agyRoutingIntro')),
+      el('div', { class: 'subtitle' }, t(isGateway ? 'agyRoutingIntro' : (inProcessBridge ? 'agyRoutingDirectIntro' : 'agyRoutingDirectBridgeIntro'))),
       ...alerts,
       restartStepper,
       activeBridgeNote,
