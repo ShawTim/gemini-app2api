@@ -120,6 +120,7 @@ const fixed = [
   "scripts/lib/upstream-probe.mjs",
   "scripts/probe-history-tempchat.mjs",
   "scripts/probe-account-models.mjs",
+  "scripts/probe-thinking-levels.mjs",
   "scripts/probe-upstream-isolation.mjs",
   "scripts/caller-tools-acceptance.mjs",
   "scripts/caller-workflow-acceptance.mjs",

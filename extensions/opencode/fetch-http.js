@@ -1,4 +1,4 @@
-import { REASONING_EFFORT_LEVELS, toChatAnnotations } from '../../src/openai-contract.mjs';
+import { REASONING_EFFORT_LEVELS, isSynchronousThinkingLevel, toChatAnnotations } from '../../src/openai-contract.mjs';
 import { estimateUsage } from '../../src/openai-usage.mjs';
 import { extractSafeUpstreamMessage } from '../../src/gateway/native-evidence.mjs';
 
@@ -168,12 +168,7 @@ export function applyReasoningEffortInput(rawBody, magpieEffort) {
     }
     // Only clear valid synchronous thinking_level values (0, 1, 2, 4 per openai-contract.mjs);
     // leave invalid values (including 3 / Deep Think) intact so core thinkingSettings() rejects them.
-    if (
-      rawBody.thinking_level === 0 ||
-      rawBody.thinking_level === 1 ||
-      rawBody.thinking_level === 2 ||
-      rawBody.thinking_level === 4
-    ) {
+    if (isSynchronousThinkingLevel(rawBody.thinking_level)) {
       delete rawBody.thinking_level;
     }
   }

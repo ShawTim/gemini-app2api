@@ -1,4 +1,4 @@
-import { MODEL_SPECS, canonicalModel, ignoresThinkingInput, isNativeYoutubeModeAllowed, extractPublicYouTubeVideoId } from '../openai-contract.mjs';
+import { MODEL_SPECS, REASONING_EFFORT_LEVELS, canonicalModel, ignoresThinkingInput, isNativeYoutubeModeAllowed, isSynchronousThinkingLevel, extractPublicYouTubeVideoId } from '../openai-contract.mjs';
 import { decodeDocumentDataUrl, decodeImageDataUrl } from '../image-input.mjs';
 import { MAX_IMAGE_GEN_REFERENCE_IMAGES, normalizeImageGenerationRequest } from './native-image-generation.mjs';
 import { normalizeMusicGenerationRequest } from './native-music-generation.mjs';
@@ -7,23 +7,18 @@ import { MAX_MCP_TOOL_IMAGES } from './mcp-tools-schema.mjs';
 
 export const MCP_THINKING_LEVEL_MAP = Object.freeze({
   off: 0,
-  none: 0,
-  minimal: 0,
-  low: 1,
-  medium: 2,
-  high: 2,
-  xhigh: 2,
+  ...REASONING_EFFORT_LEVELS,
 });
 
 export function normalizeMcpThinkingLevel(raw) {
   if (raw === undefined || raw === null) return 2;
-  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= 2) return raw;
+  if (typeof raw === 'number' && isSynchronousThinkingLevel(raw)) return raw;
   if (typeof raw === 'string') {
     const key = raw.trim().toLowerCase();
     if (Object.hasOwn(MCP_THINKING_LEVEL_MAP, key)) return MCP_THINKING_LEVEL_MAP[key];
   }
   throw Object.assign(
-    new Error('Invalid `thinking_level`: expected 0..2 or one of off, none, minimal, low, medium, high, xhigh'),
+    new Error('Invalid `thinking_level`: expected 0, 1, 2, 4 or one of off, none, minimal, low, medium, high, xhigh'),
     { code: 'INVALID_THINKING_LEVEL' },
   );
 }

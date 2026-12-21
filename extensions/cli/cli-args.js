@@ -86,7 +86,7 @@ Options for \`ask\`:
   -m, --model <id>         gemini-neon (default), gemini-carbon (Pro/Ultra), gemini-helium, gemini-auto
   -s, --system <text>      System instructions
       --system-file <path> Read system instructions from a local file (max 512 KiB)
-  -t, --thinking <level>   0..2 or off|none|minimal|low|medium|high|xhigh (default: 2; ignored by gemini-auto)
+  -t, --thinking <level>   0|1|2|4 or off|none|minimal|low|medium|high|xhigh (default: 2; 4=medium; ignored by gemini-auto)
   -f, --file <path>        Attach local UTF-8 text file(s) to prompt (repeatable, max 16)
   -i, --image <path|url>   Attach local PNG/JPEG/WebP/GIF image or data: URL (repeatable, max 16)
       --pdf <path|url>     Attach local PDF file or data:application/pdf;base64,... URL (repeatable, max 16; alias: --document)
@@ -516,8 +516,9 @@ export function buildImageArgs(imageInputs) {
 
 export function parseThinkingArg(raw) {
   if (raw === undefined) return undefined;
-  if (/^[0-2]$/.test(raw.trim())) return Number(raw.trim());
-  return raw.trim();
+  const trimmed = raw.trim();
+  if (/^[0124]$/.test(trimmed)) return Number(trimmed);
+  return trimmed;
 }
 
 export function emitCliError(stderr, err, { json = false, formatError } = {}) {

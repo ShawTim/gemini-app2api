@@ -70,10 +70,10 @@ export function buildMcpToolDefinitions({ allowLocalImagePaths = false, allowOut
           },
           thinking_level: {
             oneOf: [
-              { type: 'integer', minimum: 0, maximum: 2 },
+              { type: 'integer', enum: [0, 1, 2, 4] },
               { type: 'string', enum: ['off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh'] },
             ],
-            description: 'Thinking depth: 0/off/minimal, 1/low, 2/medium/high (default: 2). Ignored by models without a thinking control (gemini-auto).',
+            description: 'Thinking depth: 0/off/minimal, 1/low, 4/medium, 2/high/xhigh (default: 2). Ignored by models without a thinking control (gemini-auto).',
           },
           images: {
             type: 'array',

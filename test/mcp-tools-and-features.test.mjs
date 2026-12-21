@@ -95,6 +95,13 @@ test('ask_gemini, gemini_search, and gemini_quota work in direct mode and free-t
   assert.equal(seenTurns[1].opts.thinkingLevel, 1);
   assert.equal(seenTurns[1].opts.images.length, 2);
 
+  // 1a. ask_gemini maps medium and numeric 4 to Robin Medium (thinkingLevel=4)
+  for (const rawThinking of ['medium', 4]) {
+    const medRes = await handlers.callTool('ask_gemini', { prompt: 'Medium check', model: 'gemini-neon', thinking_level: rawThinking });
+    assert.equal(medRes.isError, undefined, medRes.content?.[0]?.text);
+    assert.equal(seenTurns.at(-1).opts.thinkingLevel, 4);
+  }
+
   // 1b. ask_gemini accepts local .gif files (magic-byte detected) and inline data:image/gif URLs
   const gifPath = path.join(tmpDir, 'sample.gif');
   fs.writeFileSync(gifPath, TINY_GIF);

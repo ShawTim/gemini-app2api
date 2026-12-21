@@ -20,6 +20,11 @@ import {
   buildModelProbePlan,
   runAccountModelProbe,
 } from "../scripts/probe-account-models.mjs";
+import {
+  parseLevelsArg,
+  classifyThinkingProbeRow,
+  runThinkingLevelsProbe,
+} from "../scripts/probe-thinking-levels.mjs";
 
 const replyFrame = ({ text = "ok", mode = 3, thinking = 2, attribution = "Used 4 Neon High model", convId = "c_probe_1", downgrade = null, fallback = 0 }) =>
   m(
@@ -299,9 +304,56 @@ test("loadProbeAccounts reads Gateway state.json read-only without exposing emai
   assert.deepEqual(report.accounts[0].drifts, [], "History=OFF accounts must not emit false tier policy drift");
 });
 
+test("probe-thinking-levels parses levels safely, flags new >=5 levels, and cleans up conversations", async () => {
+  assert.deepEqual(parseLevelsArg(null), [0, 1, 4, 2, 5, 6]);
+  assert.deepEqual(parseLevelsArg("2,4,5,5"), [2, 4, 5]);
+  assert.throws(() => parseLevelsArg("2,3,4"), /Deep Think/);
+  assert.deepEqual(parseLevelsArg("2,3,4", { includeDeepThink: true }), [2, 3, 4]);
+  assert.throws(() => parseLevelsArg("abc"), /Invalid thinking level/);
+
+  assert.equal(classifyThinkingProbeRow({ reqMode: 3, reqThinking: 4, httpStatus: 200, grpcStatus: 0, resolvedMode: 3, resolvedThinking: 4 }).verdict, "exact");
+  assert.equal(classifyThinkingProbeRow({ reqMode: 3, reqThinking: 5, httpStatus: 200, grpcStatus: 0, resolvedMode: 3, resolvedThinking: 1 }).verdict, "downgraded");
+  const newHit = classifyThinkingProbeRow({ reqMode: 3, reqThinking: 5, httpStatus: 200, grpcStatus: 0, resolvedMode: 3, resolvedThinking: 5 });
+  assert.equal(newHit.verdict, "new_level_detected");
+  assert.equal(newHit.newLevelDetected, true);
+
+  const deleted = [];
+  const report = await runThinkingLevelsProbe([{ id: "acc-pro", enabled: true }], {
+    models: ["gemini-neon"],
+    levels: [2, 4, 5],
+    delayMs: 0,
+    deps: {
+      resolveAccessToken: async () => "tok-pro",
+      inspectAccount: async () => ({ subscription: { status: "ok", tier: "pro" }, history: { ok: true, enabled: true } }),
+      rawThinkingProbe: async (_tok, { modeCategory, thinkingLevel }) => {
+        const resolvedThinking = thinkingLevel >= 5 ? 1 : thinkingLevel;
+        const row = {
+          reqMode: modeCategory,
+          reqThinking: thinkingLevel,
+          httpStatus: 200,
+          grpcStatus: 0,
+          resolvedMode: modeCategory,
+          resolvedThinking,
+          attribution: thinkingLevel === 4 ? "Used Neon Medium model" : "Used Neon High model",
+          elapsedMs: 10,
+          convId: `c_lvl_${thinkingLevel}`,
+        };
+        return { ...row, classification: classifyThinkingProbeRow(row) };
+      },
+      deleteConversation: async (_tok, convId) => { deleted.push(convId); },
+    },
+  });
+  assert.equal(report.newLevelsDetected, false);
+  assert.equal(report.cleanedUpCount, 3);
+  assert.deepEqual(deleted, ["c_lvl_2", "c_lvl_4", "c_lvl_5"]);
+  assert.deepEqual(report.models[0].rows.map((r) => [r.reqThinking, r.resolvedThinking]), [[2, 2], [4, 4], [5, 1]]);
+});
+
 test("probe CLI scripts render --help cleanly without network calls", () => {
   const h1 = execFileSync("node", ["scripts/probe-history-tempchat.mjs", "--help"], { encoding: "utf8" });
   assert.match(h1, /--toggle-history/);
   const h2 = execFileSync("node", ["scripts/probe-account-models.mjs", "--help"], { encoding: "utf8" });
   assert.match(h2, /--include-neon-low/);
+  const h3 = execFileSync("node", ["scripts/probe-thinking-levels.mjs", "--help"], { encoding: "utf8" });
+  assert.match(h3, /--include-deep-think/);
 });

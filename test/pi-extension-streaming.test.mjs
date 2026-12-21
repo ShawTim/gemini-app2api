@@ -197,6 +197,21 @@ test('stream() defaults to thinking_level 2 and AbortSignal produces aborted sto
   assert.equal(runs, 1);
   assert.equal(observedBody.thinkingLevel, 2);
   assert.equal(result.stopReason, 'aborted');
+
+  // reasoning: 'medium' and explicit thinking_level: 4 forward Robin Medium (4), while xhigh stays 2.
+  for (const [opts, expected] of [
+    [{ reasoning: 'medium' }, 4],
+    [{ thinking_level: 4 }, 4],
+    [{ reasoning: 'xhigh' }, 2],
+  ]) {
+    const c = new AbortController();
+    const h = makeFramesHandler((_token, config) => {
+      observedBody = config;
+      return { events: (async function* () { c.abort(); yield { type: 'end', httpStatus: 200, grpcStatus: 0 }; })(), cancel() {} };
+    });
+    await h.stream(geminiModel(), { messages: [{ role: 'user', content: 'Hi', timestamp: 1 }] }, { apiKey: 'fixture-token', signal: c.signal, ...opts }).result();
+    assert.equal(observedBody.thinkingLevel, expected);
+  }
 });
 
 test('gemini-auto streams with smartModelSelection=true, omits mode/thinking wire tags, and accepts dynamic resolved modes', async () => {
