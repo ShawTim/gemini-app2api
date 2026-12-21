@@ -802,7 +802,6 @@ function acceptAccountTerms(a) {
 hooks.renderAccountDrawer = renderAccountDrawer;
 hooks.accountModelChips = accountModelChips;
 hooks.poolPulseGrid = poolPulseGrid;
-hooks.startBulkRefresh = startBulkRefresh;
 
 export {
   quotaPending,

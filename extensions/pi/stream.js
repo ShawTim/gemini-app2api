@@ -211,7 +211,9 @@ export function createGeminiStreamHandler({
         partial,
         stream,
         model,
-        onResponse: options?.onResponse,
+        onResponse: typeof options?.onResponse === 'function'
+          ? (response, resolvedModel) => options.onResponse(response, resolvedModel)
+          : null,
         prefixBytes: PREFIX_BYTES,
       });
 

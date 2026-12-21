@@ -13,6 +13,22 @@ export const HISTORY_CHECK_THROTTLE_MS = 30_000;
 export const HISTORY_CHECK_DEADLINE_MS = 15_000;
 export const PREFERENCE_WRITE_DEADLINE_MS = 30_000;
 
+export function readDirectAccountEpoch(authManager) {
+  const st = typeof authManager?.status === 'function'
+    ? authManager.status({ includeLoginUrl: false })
+    : { signedIn: false };
+  return {
+    st,
+    epochKnown: Number.isSafeInteger(st?.accountEpoch),
+    epoch: Number.isSafeInteger(st?.accountEpoch) ? st.accountEpoch : 0,
+  };
+}
+
+export function isDirectRouteActive(settingsStore) {
+  const state = settingsStore.readState();
+  return !state.corrupt && state.connectionMode !== CONNECTION_MODE_GATEWAY;
+}
+
 export function createPrivacyUiActions({
   authManager,
   settingsStore,
@@ -56,17 +72,11 @@ export function createPrivacyUiActions({
   }
 
   function historyAccountEpoch() {
-    const st = typeof authManager.status === 'function' ? authManager.status({ includeLoginUrl: false }) : { signedIn: false };
-    return {
-      st,
-      epochKnown: Number.isSafeInteger(st?.accountEpoch),
-      epoch: Number.isSafeInteger(st?.accountEpoch) ? st.accountEpoch : 0,
-    };
+    return readDirectAccountEpoch(authManager);
   }
 
   function historyDirectRouteActive() {
-    const state = settingsStore.readState();
-    return !state.corrupt && state.connectionMode !== CONNECTION_MODE_GATEWAY;
+    return isDirectRouteActive(settingsStore);
   }
 
   function historyStopSignal(signal) {

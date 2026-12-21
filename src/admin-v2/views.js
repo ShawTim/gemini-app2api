@@ -756,8 +756,6 @@ async function loadDiagnostics() {
 }
 
 hooks.bottomDeck = bottomDeck;
-hooks.checkVersion = checkVersion;
-hooks.settingsDirty = settingsDirty;
 
 export {
   overviewModelTelemetry,

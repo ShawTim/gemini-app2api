@@ -3,6 +3,7 @@ import {
   clearAllNativeConversations as defaultClearAllNativeConversations,
 } from '../../src/gateway/native-conversation-cleanup.mjs';
 import { CONNECTION_MODE_GATEWAY } from './settings.js';
+import { readDirectAccountEpoch, isDirectRouteActive } from './tools-privacy.js';
 
 export function createConversationUiActions({
   authManager,
@@ -30,17 +31,11 @@ export function createConversationUiActions({
   }
 
   function directAccountEpoch() {
-    const st = typeof authManager.status === 'function' ? authManager.status({ includeLoginUrl: false }) : { signedIn: false };
-    return {
-      st,
-      epochKnown: Number.isSafeInteger(st?.accountEpoch),
-      epoch: Number.isSafeInteger(st?.accountEpoch) ? st.accountEpoch : 0,
-    };
+    return readDirectAccountEpoch(authManager);
   }
 
   function directRouteActive() {
-    const state = settingsStore.readState();
-    return !state.corrupt && state.connectionMode !== CONNECTION_MODE_GATEWAY;
+    return isDirectRouteActive(settingsStore);
   }
 
   function conversationsStatusSnapshot() {

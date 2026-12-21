@@ -360,4 +360,16 @@ test('pi-gemini-app opt-in thought streaming: default OFF preserves retry, opt-i
   assert.equal(thirdMsg.content.some((b) => b.type === 'thinking'), false);
   assert.ok(notices.some((n) => /enabled/i.test(n.msg)));
   assert.ok(notices.some((n) => /disabled/i.test(n.msg)));
+
+  // 5. Method-style options.onResponse must preserve `options` as its `this` receiver.
+  const optsWithReceiver = {
+    apiKey: 'fixture-token',
+    calls: 0,
+    onResponse() {
+      this.calls += 1;
+    },
+  };
+  const receiverMsg = await registeredProvider.streamSimple(model, context, optsWithReceiver).result();
+  assert.equal(receiverMsg.stopReason, 'stop');
+  assert.equal(optsWithReceiver.calls, 1);
 });

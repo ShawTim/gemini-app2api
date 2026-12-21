@@ -49,13 +49,10 @@ const hooks = {
   revokeKey: () => {},
   scheduleRefresh: () => {},
   maybeAutoRefresh: () => {},
-  startBulkRefresh: () => {},
   renderAccountDrawer: () => {},
   accountModelChips: () => null,
   poolPulseGrid: () => null,
   bottomDeck: () => null,
-  checkVersion: () => {},
-  settingsDirty: () => false,
 };
 
 const paths = {

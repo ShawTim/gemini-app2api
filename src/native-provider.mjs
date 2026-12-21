@@ -279,7 +279,9 @@ export class NativeDirectProvider {
       parallelToolCalls: body.parallel_tool_calls,
       postToolIdleMs,
       outputMode: context.outputMode,
-      getOutputCommitState: context.getOutputCommitState,
+      getOutputCommitState: typeof context.getOutputCommitState === 'function'
+        ? () => context.getOutputCommitState()
+        : null,
       makeSplitter,
       identity,
       deliver,
