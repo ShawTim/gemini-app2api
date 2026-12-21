@@ -53,7 +53,7 @@ src/gateway/app.mjs             (HTTP routes, AdmissionQueue, AccountPool, Conti
 - **`src/gateway-server.mjs`**: Product entrypoint (`npm start`). Loads local `.env` (`environment.mjs`), parses env overrides, acquires and locks `StateStore`, mounts `createGateway(...)`, and executes bounded shutdown (`closeBounded`).
 - **`src/gateway/app.mjs`**: Main HTTP server (`createGateway`). Routes `/v1/chat/completions`, `/v1/responses`, `/v1/models`, `/v1/images/generations`, `/v1/music/generations`, `/v1/videos/generations`, `POST /mcp`, `/health`, `/ready`, and `/admin/*` (plus `src/admin-v2/` static assets). Coordinates `AdmissionQueue`, `AccountPool`, `ContinuationCache`, `RequestResumption`, and `QuotaRefreshJobs`.
 - **`src/openai-contract.mjs`**: OpenAI v1 compatibility contract (`normalizeChatRequest`, `normalizeResponsesRequest`, `writeChatResponse`, `writeResponsesResponse`, `buildCanonicalPrompt`). Defines `NATIVE_MODELS` (`gemini-neon`, `gemini-carbon`, `gemini-helium`, `gemini-auto`), `MODEL_ALIASES` (`gemini-argon -> gemini-neon`, `gemini-hydrogen -> gemini-helium`, `gemini-helium-low -> gemini-auto`, `gemini-flash-lite -> gemini-auto`), `MODEL_MODES`, `temporaryChatForMode` (temporary chat restricted to Auto/mode 6), and `native_search` / `native_youtube` thinking-level eligibility.
-- **`src/native-provider.mjs`**: `NativeDirectProvider` and `selectIdleDeadline`. Runs a single bounded native turn with zero internal retries or tool execution; enforces monotonic UTF-8 prefix verification, idle/post-complete/post-tool-error deadline priority, tool-call fence splitting, structured output validation, and passive quota capture.
+- **`src/native-provider.mjs`**: `NativeDirectProvider` and `selectIdleDeadline` (backed by `src/gateway/native-frame.mjs`, `src/gateway/native-idle.mjs`, and `src/gateway/native-stream-buffer.mjs`). Runs a single bounded native turn with zero internal retries or tool execution; enforces monotonic UTF-8 prefix verification, idle/post-complete/post-tool-error deadline priority, tool-call fence splitting, structured output validation, and passive quota capture.
 - **`src/gateway/native-transport.mjs`**: `openDirectTurn` HTTP/2 transport targeting `robinfrontend-pa.googleapis.com` (`/assistant.mobile.robin.RobinService/ProcessQuery`). Packs the 3-frame gRPC request wire, enforces `MIN_CONNECT_ATTEMPT_TIMEOUT_MS` (`5000ms`) for Happy Eyeballs over VPNs, and configures HTTP/2 keepalive `PING`.
 - **`native-wire/robin-current.mjs`**: Pure protobuf wire codec (`buildRequestMetadata`, `buildClientGenerate`, `GrpcMessageReader`, `frameGrpcMessage`, `decodeClientGenerateResponseFields`, `decodeContinuationResponse`, `inspectNativeToolReports`) and capability IDs for image, music, video, and client tools. Zero network, credential, or IPC I/O.
 - **`native-wire/consumer-tool-codec.mjs`**: `buildConsumerToolInitial`, `TOOL_LIMITS`, `ConsumerToolError`. Pure protobuf/JSON conversion for caller-defined tool schemas and tool calls; zero tool executor or network logic.
@@ -125,12 +125,13 @@ src/gateway/app.mjs             (HTTP routes, AdmissionQueue, AccountPool, Conti
 | `src/gateway/automatic-recovery.mjs`, `output-recovery.mjs` | Tool/empty-response recovery rules (`TOOL_ERRORS`, `inspectNativeOutput`, `canCompleteInterruptedOutput`). |
 | `src/gateway/soft-error.mjs`, `structured-output.mjs` | Soft-error detection (`softErrorReason`) and JSON Schema `response_format` / `text.format` validation. |
 | `src/gateway/response-delivery.mjs`, `request-resumption.mjs`, `request-timings.mjs` | SSE/JSON stream delivery (`createResponseDelivery`, `classifyInterruptEnding`), `RequestResumption`, and per-attempt timing metrics. |
+| `src/gateway/native-frame.mjs`, `native-idle.mjs`, `native-stream-buffer.mjs` | Native frame/continuation-handle decoding, turn idle/post-complete deadline scheduling, and bounded live/thought stream buffers supporting `src/native-provider.mjs`. |
 | `src/gateway/native-response-limits.mjs`, `native-unary.mjs`, `provider-state.mjs` | Native frame/ID bounds, `robinUnary` RPC helper, and account-level model attribution/subscription eligibility (`modelState`, `modelRoutingAllowed`). |
 | `src/gateway/model-telemetry.mjs`, `mcp-core.mjs`, `mcp-tools-schema.mjs`, `mcp-tool-args.mjs`, `mcp-quota-summary.mjs`, `update-check.mjs` | `ModelTelemetry` counters, shared MCP JSON-RPC dispatcher (`createMcpDispatcher`), tool schemas, arg normalizers, pool quota summaries, and non-blocking `notifyUpdate`. |
 
 ### Admin Console V2 / 管理後台 V2
 
-- **`src/admin-v2/`** (`index.html`, `app.js`, `styles.css`, `logo.png`): Zero-build static SPA served by the gateway at `/admin/` (standalone offline preview via `npm run preview:admin` / `test/browser/server.mjs`). Organizes daily workflows across Accounts, Access/Keys, and Playground/Diagnostics with EN / `zh-HK` / `zh-CN` i18n and dark/light themes.
+- **`src/admin-v2/`** (`index.html`, `i18n.js`, `state.js`, `demo.js`, `account-privacy.js`, `accounts.js`, `views.js`, `app.js`, `styles.css`, `logo.png`): Zero-build static SPA using native browser ES modules served by the gateway at `/admin/` (standalone offline preview via `npm run preview:admin` / `test/browser/server.mjs`). Organizes daily workflows across Accounts, Access/Keys, and Playground/Diagnostics with EN / `zh-HK` / `zh-CN` i18n and dark/light themes.
 
 ---
 
@@ -194,7 +195,7 @@ Standalone zero-dependency stdio MCP server, Gateway Mode client, and Antigravit
 | Add/update a model ID, alias, mode, or thinking level | `src/openai-contract.mjs` (`NATIVE_MODELS`, `MODEL_MODES`, `MODEL_ALIASES`) |
 | Adjust `/v1/chat/completions` or `/v1/responses` parsing/SSE | `src/openai-contract.mjs`, `src/gateway/app.mjs`, `src/gateway/response-delivery.mjs` |
 | Debug native HTTP/2 framing, keepalive PING, or `ProcessQuery` wire | `src/gateway/native-transport.mjs`, `native-wire/robin-current.mjs` |
-| Debug turn deadlines, partial output, or non-monotonic guards | `src/native-provider.mjs` (`selectIdleDeadline`, `NativeDirectProvider`) |
+| Debug turn deadlines, partial output, or non-monotonic guards | `src/native-provider.mjs`, `src/gateway/native-frame.mjs`, `native-idle.mjs`, `native-stream-buffer.mjs` |
 | Change caller-defined tool schema validation or fence splitting | `native-wire/consumer-tool-codec.mjs`, `src/tool-protocol.mjs`, `src/prompt-tool-schema.mjs` |
 | Modify OAuth loopback login, token refresh, or Terms acceptance | `native-wire/oauth-loopback.mjs`, `src/gateway/cli-login.mjs`, `src/gateway/terms.mjs` |
 | Adjust multi-account sticky sessions, cooldowns, or tier failover | `src/gateway/pool.mjs`, `src/gateway/quota-failover.mjs`, `src/gateway/subscription.mjs` |
@@ -202,5 +203,5 @@ Standalone zero-dependency stdio MCP server, Gateway Mode client, and Antigravit
 | Inspect prefix-cache hit/miss, eviction, or pre-output fallback | `src/gateway/continuation-cache.mjs`, `src/gateway/continuation-turn.mjs`, `src/gateway/request-identity.mjs` |
 | Debug request-triggered conversation auto-delete or human-only Clear ALL | `src/gateway/conversation-auto-cleanup.mjs`, `src/gateway/native-conversation-cleanup.mjs`, `src/gateway/app.mjs` |
 | Change Nano Banana image, Lyria music, or Veo video generation | `src/gateway/native-image-generation.mjs`, `native-music-generation.mjs`, `native-video-generation.mjs` |
-| Update Admin Console V2 UI, i18n, or account/quota views | `src/admin-v2/index.html`, `src/admin-v2/app.js`, `src/admin-v2/styles.css` |
+| Update Admin Console V2 UI, i18n, or account/quota views | `src/admin-v2/index.html`, `src/admin-v2/{i18n,state,demo,account-privacy,accounts,views,app}.js`, `src/admin-v2/styles.css` |
 | Modify `mcp-gemini-app` tools, MCP App UI, or Antigravity routing | `extensions/mcp/tools*.js`, `extensions/mcp/account-app*.js`, `extensions/mcp/antigravity-routing*.js` |
