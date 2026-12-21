@@ -62,11 +62,11 @@ src/gateway/app.mjs             (HTTP routes, AdmissionQueue, AccountPool, Conti
 
 | Route Group | Endpoints | Handled By |
 | :--- | :--- | :--- |
-| Health & Readiness | `GET /health`, `GET /ready` | `src/gateway/app.mjs` |
-| OpenAI Text & Tools | `GET /v1/models`, `POST /v1/chat/completions`, `POST /v1/responses` | `app.mjs`, `openai-contract.mjs`, `native-provider.mjs` |
-| OpenAI-Style Media | `POST /v1/images/generations`, `POST /v1/music/generations`, `POST /v1/videos/generations` | `app.mjs`, `native-{image,music,video}-generation.mjs` |
-| Streamable HTTP MCP | `POST /mcp` | `app.mjs`, `mcp-core.mjs` |
-| Admin UI & Control API | `GET /admin/*`, `/admin/api/{login,session,logout,overview,accounts,keys,settings,prefix-cache,diagnostics,playground}` | `app.mjs`, `security.mjs`, `src/admin-v2/*` |
+| Health & Readiness | `GET /health`, `GET /ready` | `src/gateway/app.mjs`, `http-utils.mjs` |
+| OpenAI Text & Tools | `GET /v1/models`, `POST /v1/chat/completions`, `POST /v1/responses` | `app.mjs`, `openai-routes.mjs`, `chat-execution.mjs`, `openai-contract.mjs`, `native-provider.mjs` |
+| OpenAI-Style Media | `POST /v1/images/generations`, `POST /v1/music/generations`, `POST /v1/videos/generations` | `app.mjs`, `openai-routes.mjs`, `media-execution.mjs`, `native-{image,music,video}-generation.mjs` |
+| Streamable HTTP MCP | `POST /mcp` | `app.mjs`, `mcp-http.mjs`, `mcp-core.mjs` |
+| Admin UI & Control API | `GET /admin/*`, `/admin/api/{login,session,logout,overview,accounts,keys,settings,prefix-cache,diagnostics,playground}` | `app.mjs`, `admin-routes.mjs`, `security.mjs`, `src/admin-v2/*` |
 
 ### Shared Root `src/` & `native-wire/` Helpers / 共用協定與格式輔助模組
 
@@ -110,7 +110,7 @@ src/gateway/app.mjs             (HTTP routes, AdmissionQueue, AccountPool, Conti
 - **Native Media Generation & Attachments**:
   - `src/gateway/native-image-generation.mjs`: Nano Banana image generation & editing (`runNativeImageGeneration`, reference image limits, quality routing, download validation).
   - `src/gateway/native-music-generation.mjs`: Lyria 3.5 music generation (`runNativeMusicGeneration`, `mp3`/`mp4` formats, bounded downloads).
-  - `src/gateway/native-video-generation.mjs`: Veo video/GIF generation (`runNativeVideoGeneration`, `16:9`/`9:16`, `mp4`/`gif`, async turn polling via `pollNativeVideoTurn`).
+  - `src/gateway/native-video-generation.mjs` (`native-video-{contract,download,poll,start}.mjs`): Veo video/GIF generation (`runNativeVideoGeneration`, `16:9`/`9:16`, `mp4`/`gif`, Phase-1 streaming start, async `GetConversationTurn` polling via `pollNativeVideoTurn`, and bounded MP4/GIF downloads).
   - `src/gateway/native-media-turn.mjs`, `src/gateway/image-upload.mjs`, `src/gateway/image-download.mjs`, `src/gateway/contribution-media-download.mjs`: Media turn diagnostics, upstream image upload/blob cache, and SSRF-safe media downloads.
 - **Native Search, YouTube & Cleanup**:
   - `src/gateway/native-search-diagnostic.mjs`: `runNativeSearchDiagnostic` and `runNativeToolTurn` (executes `native_search` and `native_youtube` tool turns).
