@@ -152,15 +152,15 @@ Standalone zero-dependency stdio MCP server, Gateway Mode client, and Antigravit
 | `direct-bridge-supervisor.js` | In-process lifecycle supervisor for the Direct OpenAI Bridge: single-flight startup, leader/follower handoff across MCP windows, and clean shutdown without child processes. |
 | `antigravity-routing.js`, `antigravity-routing-io.js`, `antigravity-routing-models.js` | Transactional `~/.gemini/config/config.json` manager (`gateway` & `models` keys only) supporting Gateway and Direct Bridge (`enable --direct`) targets with `O_NOFOLLOW`/symlink guards, cross-process locking, HTTPS/loopback validation, and MDM/env override checks. |
 | `gateway-client.js` | HTTP client for Gateway Connection Mode (`/v1/*` + optional `POST /mcp`). |
-| `settings.js`, `auth.js` | Profile-scoped feature/worker settings (`0600` atomic store) and OAuth loopback/token/terms manager. |
+| `settings.js`, `auth.js`, `auth-{store,account-ops,login}.js` | Profile-scoped feature/worker settings (`0600` atomic store) and modular OAuth loopback/token/terms/inode-store manager. |
 
 ### CLI, Coding-Agent & Antigravity Extensions / 命令列與代理整合套件
 
 | Package / Path | Files | Role |
 | :--- | :--- | :--- |
 | `extensions/cli/` (`gemini-app-cli`) | `cli.js`, `cli-args.js`, `cli-io.js`, `commands-{account,text,media}.js`, `readonly-tools.js` | Non-interactive CLI (`ask`, `search`, `image`, `music`, `video`, `quota`, `models`) with JSON Schema outputs and opt-in sandboxed `read`/`grep`/`find`/`ls`. |
-| `extensions/pi/` (`pi-gemini-app`) | `index.js`, `provider.js`, `auth.js`, `stream.js`, `transcript.js` | In-process Pi coding-agent provider over direct HTTP/2. |
-| `extensions/opencode/` (`opencode-gemini-app`) | `index.js`, `auth.js`, `fetch.js`, `media.js`, `models.js`, `icon.js`, `v2.js` | OpenCode virtual-URL provider and Magpie reasoning variants. |
+| `extensions/pi/` (`pi-gemini-app`) | `index.js`, `provider.js`, `auth.js`, `stream.js`, `stream-{support,credentials,blocks}.js`, `transcript.js` | In-process Pi coding-agent provider over direct HTTP/2. |
+| `extensions/opencode/` (`opencode-gemini-app`) | `index.js`, `auth.js`, `fetch.js`, `fetch-{http,cleanup,sse}.js`, `media.js`, `models.js`, `icon.js`, `v2.js`, `v2-{bridge,oauth}.js` | OpenCode virtual-URL provider, loopback V2 bridge, and Magpie reasoning variants. |
 | `extensions/openclaw/` (`openclaw-gemini-app`) | `index.js`, `auth.js`, `models.js`, `stream.js`, `usage.js`, `openclaw.plugin.json` | OpenClaw provider plugin reusing `pi/stream.js` and `src/gateway/`. |
 | `extensions/antigravity/` (`agy-gemini-app`) | `plugin.json`, `mcp_config.json`, `rules/AGENTS.md`, `agents/gemini-app-worker.md`, `assets/logo.png` | Antigravity IDE/App plugin manifest, MCP bridge wiring, routing rules, and worker subagent definition. |
 
