@@ -430,8 +430,8 @@ test("precondition and credential failures stop the diagnostic round", async () 
   }
 });
 
-test("native-search diagnostic supports gemini-helium across thinking levels 0/1/2, scoped 0->1 promotion, and rejects mismatches/invalid inputs", async () => {
-  for (const [reqLevel, obsLevel] of [[2, 2], [1, 1], [0, 0], [0, 1]]) {
+test("native-search diagnostic supports gemini-helium across thinking levels 0/1/2/4, scoped 0->1 promotion, and rejects mismatches/invalid inputs", async () => {
+  for (const [reqLevel, obsLevel] of [[2, 2], [4, 4], [1, 1], [0, 0], [0, 1]]) {
     const report = await runNativeSearchDiagnostic({
       getAccessToken: async () => "token",
       openTurn: (_token, options) => {

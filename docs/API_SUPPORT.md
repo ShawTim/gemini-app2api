@@ -137,7 +137,7 @@ Both endpoints accept root `reasoning_effort` and nested `reasoning.effort` (pre
 | `low` | `1` |
 | `medium` | `4` (Medium synchronous thinking) |
 | `high` | `2` (High synchronous thinking; never async Deep Think) |
-| `xhigh` | `2` (highest Robin synchronous level; Gemini App Robin currently downgrades `field 48 >= 5` to `1`/Low) |
+| `xhigh` | `2` (highest Robin synchronous level; tested `field 48` values `5`–`7` silently downgrade to `1`/Low upstream) |
 
 Invalid effort names return `400 INVALID_REASONING_EFFORT`; conflicting effort fields or mismatched numeric `thinking_level` values return `400 CONFLICTING_THINKING_SETTINGS` before any upstream work. Omitting effort keeps default thinking level `2`. Successful responses echo supplied effort in `X-Reasoning-Effort` and the response payload alongside `X-Requested-Thinking-Level` and observed `X-Thinking-Level`.
 

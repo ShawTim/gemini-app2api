@@ -1,4 +1,9 @@
-import { MODEL_SPECS } from '../openai-contract.mjs';
+import {
+  MODEL_SPECS,
+  NATIVE_YOUTUBE_THINKING_LEVELS,
+  REASONING_EFFORT_LEVELS,
+  SYNCHRONOUS_THINKING_LEVELS,
+} from '../openai-contract.mjs';
 import {
   IMAGE_GEN_ASPECT_RATIOS,
   IMAGE_GEN_QUALITY_INPUTS,
@@ -12,6 +17,17 @@ import {
 } from './native-video-generation.mjs';
 
 export const MAX_MCP_TOOL_IMAGES = 16;
+
+const ASK_THINKING_STRINGS = Object.freeze(['off', ...Object.keys(REASONING_EFFORT_LEVELS)]);
+const YOUTUBE_THINKING_LEVELS = Object.freeze(
+  [...new Set(Object.values(NATIVE_YOUTUBE_THINKING_LEVELS).flat())].sort((a, b) => a - b),
+);
+const YOUTUBE_THINKING_STRINGS = Object.freeze(
+  ASK_THINKING_STRINGS.filter((key) => {
+    const level = key === 'off' ? 0 : REASONING_EFFORT_LEVELS[key];
+    return YOUTUBE_THINKING_LEVELS.includes(level);
+  }),
+);
 
 export function buildMcpToolDefinitions({ allowLocalImagePaths = false, allowOutputPath = false, models = Object.keys(MODEL_SPECS), includeYoutube = false } = {}) {
   const imageItemProperties = {
@@ -70,8 +86,8 @@ export function buildMcpToolDefinitions({ allowLocalImagePaths = false, allowOut
           },
           thinking_level: {
             oneOf: [
-              { type: 'integer', enum: [0, 1, 2, 4] },
-              { type: 'string', enum: ['off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh'] },
+              { type: 'integer', enum: [...SYNCHRONOUS_THINKING_LEVELS] },
+              { type: 'string', enum: [...ASK_THINKING_STRINGS] },
             ],
             description: 'Thinking depth: 0/off/minimal, 1/low, 4/medium, 2/high/xhigh (default: 2). Ignored by models without a thinking control (gemini-auto).',
           },
@@ -150,10 +166,10 @@ export function buildMcpToolDefinitions({ allowLocalImagePaths = false, allowOut
                 },
                 thinking_level: {
                   oneOf: [
-                    { type: 'integer', minimum: 0, maximum: 2 },
-                    { type: 'string', enum: ['off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh'] },
+                    { type: 'integer', enum: [...YOUTUBE_THINKING_LEVELS] },
+                    { type: 'string', enum: [...YOUTUBE_THINKING_STRINGS] },
                   ],
-                  description: '0..2 on gemini-helium (default: 1), or 2 on gemini-neon.',
+                  description: '0..2 or off/none/minimal/low/high/xhigh on gemini-helium (default: 1); 2 or high/xhigh only on gemini-neon.',
                 },
               },
             },

@@ -1,4 +1,4 @@
-import { canonicalModel } from '../../src/openai-contract.mjs';
+import { canonicalModel, isSynchronousThinkingLevel } from '../../src/openai-contract.mjs';
 import { MAX_MCP_TOOL_IMAGES } from '../../src/gateway/mcp-core.mjs';
 import {
   IMAGE_GEN_ASPECT_RATIOS,
@@ -137,7 +137,7 @@ Options for \`video\`:
 
 Options for \`youtube\`:
   -m, --model <id>         gemini-helium (default, fast) or gemini-neon (level 2)
-  -t, --thinking <level>   0..2 or off|none|minimal|low|medium|high|xhigh (default: 1 on Helium, 2 on Neon)
+  -t, --thinking <level>   0..2 or off|none|minimal|low|high|xhigh (default: 1 on Helium; 2/high/xhigh only on Neon)
   -s, --system <text>      Optional formatting or conciseness instructions
       --system-file <path> Read system instructions from a local file (max 512 KiB)
   -o, --output <path>      Write final response to a file instead of stdout
@@ -517,7 +517,10 @@ export function buildImageArgs(imageInputs) {
 export function parseThinkingArg(raw) {
   if (raw === undefined) return undefined;
   const trimmed = raw.trim();
-  if (/^[0124]$/.test(trimmed)) return Number(trimmed);
+  if (/^\d+$/.test(trimmed)) {
+    const n = Number(trimmed);
+    if (isSynchronousThinkingLevel(n)) return n;
+  }
   return trimmed;
 }
 

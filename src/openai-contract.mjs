@@ -144,8 +144,8 @@ export function freeTierEffectiveModel(model) {
 // Ordinary effort hints must never opt into native asynchronous Deep Think (3).
 // Robin's synchronous ThinkingLevel enum is non-linear: 0=off/minimal, 1=low,
 // 4=medium (verified across Helium/Neon/Carbon), 2=high (normal-turn default).
-// Robin does not currently expose a synchronous xhigh level (values >= 5 silently
-// downgrade to 1/low upstream), so xhigh stays on the highest synchronous level (2).
+// Robin does not currently expose a synchronous xhigh level (tested values 5-7
+// silently downgrade to 1/low upstream), so xhigh stays on the highest synchronous level (2).
 export const REASONING_EFFORT_LEVELS = Object.freeze({ none: 0, minimal: 0, low: 1, medium: 4, high: 2, xhigh: 2 });
 function thinkingSettings(body) {
   const controls = [];
