@@ -126,7 +126,7 @@ src/gateway/app.mjs             (HTTP routes, AdmissionQueue, AccountPool, Conti
 | `src/gateway/soft-error.mjs`, `structured-output.mjs` | Soft-error detection (`softErrorReason`) and JSON Schema `response_format` / `text.format` validation. |
 | `src/gateway/response-delivery.mjs`, `request-resumption.mjs`, `request-timings.mjs` | SSE/JSON stream delivery (`createResponseDelivery`, `classifyInterruptEnding`), `RequestResumption`, and per-attempt timing metrics. |
 | `src/gateway/native-response-limits.mjs`, `native-unary.mjs`, `provider-state.mjs` | Native frame/ID bounds, `robinUnary` RPC helper, and account-level model attribution/subscription eligibility (`modelState`, `modelRoutingAllowed`). |
-| `src/gateway/model-telemetry.mjs`, `mcp-core.mjs`, `update-check.mjs` | `ModelTelemetry` counters, shared MCP JSON-RPC dispatcher/arg normalizers (`createMcpDispatcher`), and non-blocking `notifyUpdate`. |
+| `src/gateway/model-telemetry.mjs`, `mcp-core.mjs`, `mcp-tools-schema.mjs`, `mcp-tool-args.mjs`, `mcp-quota-summary.mjs`, `update-check.mjs` | `ModelTelemetry` counters, shared MCP JSON-RPC dispatcher (`createMcpDispatcher`), tool schemas, arg normalizers, pool quota summaries, and non-blocking `notifyUpdate`. |
 
 ### Admin Console V2 / 管理後台 V2
 
@@ -143,10 +143,11 @@ Standalone zero-dependency stdio MCP server, Gateway Mode client, and Antigravit
 | Module(s) | Role |
 | :--- | :--- |
 | `cli.js`, `server.js` | CLI entry (`serve`, `login`/`status`/`quota`/`proxy`/`antigravity-routing`) & stdio JSON-RPC server (`DEFAULT_MAX_CONCURRENT_REQUESTS = 8`). |
-| `tools.js` | Core MCP tool handlers (`ask_gemini`, `gemini_search`, `gemini_generate_image`, `gemini_generate_music`, `gemini_generate_video`, `gemini_quota`, `gemini_account`). |
+| `tools.js`, `tools-definitions.js` | Top-level MCP tool coordinator, route/gateway client helpers, tool definitions, and public exports. |
+| `tools-chat.js`, `tools-media.js`, `tools-account.js` | Dedicated handlers for chat/search/YouTube (`ask_gemini`, `gemini_search`, `gemini_youtube`), media (`gemini_generate_{image,music,video}`), and account/quota (`gemini_quota`, `gemini_account`). |
 | `tools-attachments.js` | Local image, audio, video, and PDF attachment validation, MIME detection, and payload limits. |
-| `tools-antigravity.js` | App-only UI actions for Antigravity Gateway / Direct Bridge routing, model profiles, and bridge health checks. |
-| `account-app.js`, `account-app-i18n.js`, `account-app-styles.js` | Interactive MCP App (`ui://gemini-app/account.html`) HTML, CSS, and i18n (`en`, `zh-HK`, `zh-CN`) for OAuth, quota, and routing. |
+| `tools-privacy.js`, `tools-conversations.js`, `tools-antigravity.js`, `tools-account-ui.js` | App-only UI actions for Gemini History/Memory CAS toggles, Clear ALL conversations, Antigravity Gateway/Direct Bridge routing, and the 23-action MCP App dispatcher. |
+| `account-app.js`, `account-app-{runtime,state,actions,views-antigravity,views-cards,main}.js`, `account-app-i18n.js`, `account-app-styles.js` | Interactive MCP App (`ui://gemini-app/account.html`) HTML assembler, modular client script fragments, CSS, and trilingual i18n (`en`, `zh-HK`, `zh-CN`). |
 | `direct-bridge.js`, `direct-bridge-config.js` | Loopback OpenAI-compatible HTTP bridge (`mcp-gemini-app proxy`, default `127.0.0.1:49690`) for Direct OAuth Antigravity routing, with `0600` atomic bridge config (`direct-bridge.json`), bearer auth, and `/health` probing. |
 | `direct-bridge-supervisor.js` | In-process lifecycle supervisor for the Direct OpenAI Bridge: single-flight startup, leader/follower handoff across MCP windows, and clean shutdown without child processes. |
 | `antigravity-routing.js`, `antigravity-routing-io.js`, `antigravity-routing-models.js` | Transactional `~/.gemini/config/config.json` manager (`gateway` & `models` keys only) supporting Gateway and Direct Bridge (`enable --direct`) targets with `O_NOFOLLOW`/symlink guards, cross-process locking, HTTPS/loopback validation, and MDM/env override checks. |
@@ -157,7 +158,7 @@ Standalone zero-dependency stdio MCP server, Gateway Mode client, and Antigravit
 
 | Package / Path | Files | Role |
 | :--- | :--- | :--- |
-| `extensions/cli/` (`gemini-app-cli`) | `cli.js`, `readonly-tools.js` | Non-interactive CLI (`ask`, `search`, `image`, `music`, `video`, `quota`, `models`) with JSON Schema outputs and opt-in sandboxed `read`/`grep`/`find`/`ls`. |
+| `extensions/cli/` (`gemini-app-cli`) | `cli.js`, `cli-args.js`, `cli-io.js`, `commands-{account,text,media}.js`, `readonly-tools.js` | Non-interactive CLI (`ask`, `search`, `image`, `music`, `video`, `quota`, `models`) with JSON Schema outputs and opt-in sandboxed `read`/`grep`/`find`/`ls`. |
 | `extensions/pi/` (`pi-gemini-app`) | `index.js`, `provider.js`, `auth.js`, `stream.js`, `transcript.js` | In-process Pi coding-agent provider over direct HTTP/2. |
 | `extensions/opencode/` (`opencode-gemini-app`) | `index.js`, `auth.js`, `fetch.js`, `media.js`, `models.js`, `icon.js`, `v2.js` | OpenCode virtual-URL provider and Magpie reasoning variants. |
 | `extensions/openclaw/` (`openclaw-gemini-app`) | `index.js`, `auth.js`, `models.js`, `stream.js`, `usage.js`, `openclaw.plugin.json` | OpenClaw provider plugin reusing `pi/stream.js` and `src/gateway/`. |
