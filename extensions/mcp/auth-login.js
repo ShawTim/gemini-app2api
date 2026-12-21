@@ -278,7 +278,7 @@ export function createLoginFlowController({
   async function login({ remote = false, acceptTerms = true, signal, output = process.stderr, input = process.stdin } = {}) {
     // Fail fast before browser login if authPath points to an unmanaged or external file.
     assertWritableManagedAuthFile(resolvedAuthPath, 'UNSAFE_AUTH_OVERWRITE', 'overwrite', ownerOpts);
-    readManagedFileIdentity(resolvedAuthPath, ownerOpts);
+    const startFileIdentity = readManagedFileIdentity(resolvedAuthPath, ownerOpts);
     closePendingLoginFlow('LOGIN_SUPERSEDED');
 
     const config = getOAuthConfig();
@@ -327,7 +327,13 @@ export function createLoginFlowController({
       }
 
       const tokens = await session.done;
-      return await finalizeOAuthTokens(tokens, { config, acceptTerms, signal, output });
+      return await finalizeOAuthTokens(tokens, {
+        config,
+        acceptTerms,
+        signal,
+        output,
+        expectedIdentity: startFileIdentity,
+      });
     } finally {
       rl?.close();
       signal?.removeEventListener('abort', onAbort);

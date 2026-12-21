@@ -243,8 +243,12 @@ export function createConversationUiActions({
             return null;
           }
           const latestCred = await authManager.getValidCredential({ signal, expectedAccountEpoch: epoch });
+          const postCred = directAccountEpoch();
           const mismatch = Number.isSafeInteger(latestCred?.accountEpoch) && latestCred.accountEpoch !== epoch;
-          return !mismatch && typeof latestCred?.access === 'string' && latestCred.access ? latestCred.access : null;
+          if (!directRouteActive() || mismatch || !postCred.st.signedIn || !postCred.epochKnown || postCred.epoch !== epoch) {
+            return null;
+          }
+          return typeof latestCred?.access === 'string' && latestCred.access ? latestCred.access : null;
         },
         signal,
         timeoutMs: rpcTimeoutMs,

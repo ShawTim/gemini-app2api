@@ -361,7 +361,7 @@ test('pi-gemini-app opt-in thought streaming: default OFF preserves retry, opt-i
   assert.ok(notices.some((n) => /enabled/i.test(n.msg)));
   assert.ok(notices.some((n) => /disabled/i.test(n.msg)));
 
-  // 5. Method-style options.onResponse must preserve `options` as its `this` receiver.
+  // 5. options.onResponse preserves `options` receiver, defers lookup until output starts, and isolates getter throws.
   const optsWithReceiver = {
     apiKey: 'fixture-token',
     calls: 0,
@@ -372,4 +372,25 @@ test('pi-gemini-app opt-in thought streaming: default OFF preserves retry, opt-i
   const receiverMsg = await registeredProvider.streamSimple(model, context, optsWithReceiver).result();
   assert.equal(receiverMsg.stopReason, 'stop');
   assert.equal(optsWithReceiver.calls, 1);
+
+  const lateOpts = { apiKey: 'fixture-token', calls: 0 };
+  const lateStream = registeredProvider.streamSimple(model, context, lateOpts);
+  lateOpts.onResponse = function () { this.calls += 1; };
+  assert.equal((await lateStream.result()).stopReason, 'stop');
+  assert.equal(lateOpts.calls, 1);
+
+  const removedOpts = { apiKey: 'fixture-token', onResponse() { throw new Error('should not run'); } };
+  const removedStream = registeredProvider.streamSimple(model, context, removedOpts);
+  delete removedOpts.onResponse;
+  assert.equal((await removedStream.result()).stopReason, 'stop');
+
+  const throwingGetterOpts = {
+    apiKey: 'fixture-token',
+    get onResponse() {
+      throw new Error('getter boom');
+    },
+  };
+  const getterErrMsg = await registeredProvider.streamSimple(model, context, throwingGetterOpts).result();
+  assert.equal(getterErrMsg.stopReason, 'error');
+  assert.match(getterErrMsg.errorMessage || '', /getter boom/);
 });
