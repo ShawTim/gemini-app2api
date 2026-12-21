@@ -6,6 +6,7 @@ import { canCompleteInterruptedOutput } from '../../src/gateway/output-recovery.
 import { ContinuationCache } from '../../src/gateway/continuation-cache.mjs';
 import {
   PLUGIN_PRE_OUTPUT_CONTINUATION_FALLBACK_CODES,
+  continuationProviderOptions,
   createContinuationTurn,
   parseOptInBooleanEnv,
   parseOptOutBooleanEnv,
@@ -439,9 +440,7 @@ export function createGeminiStreamHandler({
                           recoveryReason,
                           getOutputCommitState,
                           ...(imageCache?.size ? { imageCache } : {}),
-                          ...(wireOptions.wireMessages ? { wireMessages: wireOptions.wireMessages } : {}),
-                          ...(wireOptions.continuation ? { continuation: wireOptions.continuation } : {}),
-                          captureContinuation: wireOptions.captureContinuation,
+                          ...continuationProviderOptions(wireOptions),
                         },
                       );
                       recordTurnConversation(res);
@@ -543,11 +542,13 @@ export function createGeminiStreamHandler({
           ? canonical[CANONICAL_PROMPT_CHARS]
           : promptChars;
         const cachedPromptChars = continuationTurn?.cachedPromptChars ?? 0;
+        const cachedImageCount = continuationTurn?.cachedImageCount ?? 0;
         const est = estimateUsage({
           promptChars: effectivePromptChars,
           imageCount,
           outputBytes: blocks.publishedBytes + blocks.publishedThoughtBytes,
           cachedPromptChars,
+          cachedImageCount,
         });
         partial.usage = formatPartialUsage(est, { includeCacheRead: true });
         if (observedThinking !== null && observedThinking !== undefined) {

@@ -509,7 +509,7 @@ export function buildToolTailReminder(policy, isNativeTool) {
 
 /** Also used by the provider; computes the EXACT budgeted wire prompt. */
 export function buildCanonicalPrompt(body, resolvedImages, decodedImageCache, compiledPolicy, maxImages = MAX_IMAGES, nativeSearchMaxPromptBytes, toolLimits = undefined) {
-  const { messages: transcript, images } = collectImageInputs(body.messages, resolvedImages, decodedImageCache, resolveMaxImages(maxImages));
+  const { messages: transcript, images, messageAttachmentRanges } = collectImageInputs(body.messages, resolvedImages, decodedImageCache, resolveMaxImages(maxImages));
   const isNativeTool = Boolean(body.native_search || body.native_youtube);
   const maxChars = resolveMaxPromptChars();
   const searchMaxBytes = resolveNativeSearchMaxPromptBytes(nativeSearchMaxPromptBytes);
@@ -541,7 +541,7 @@ export function buildCanonicalPrompt(body, resolvedImages, decodedImageCache, co
   if (body.native_search && Buffer.byteLength(prompt) > searchMaxBytes) fail('NATIVE_SEARCH_PROMPT_TOO_LARGE', 413);
   if (body.native_youtube && Buffer.byteLength(prompt) > NATIVE_YOUTUBE_PROMPT_MAX_BYTES) fail('NATIVE_YOUTUBE_PROMPT_TOO_LARGE', 413);
   if (prompt.length > maxChars || Buffer.byteLength(prompt) > PROMPT_MAX_BYTES) fail('PROMPT_TOO_LARGE', 413);
-  return { messages: [{ role: 'user', content: prompt }], images, toolCount: body.tools.length, nativeSearchMaxPromptBytes: searchMaxBytes };
+  return { messages: [{ role: 'user', content: prompt }], images, messageAttachmentRanges, toolCount: body.tools.length, nativeSearchMaxPromptBytes: searchMaxBytes };
 }
 const SERVICE_TIERS = new Set(['auto', 'default', 'flex', 'priority', 'scale']);
 const VERBOSITY_VALUES = new Set(['low', 'medium', 'high']);
@@ -718,6 +718,7 @@ export function normalizeChatRequest(payload, { allowAutoModel = false, maxImage
     value: Object.freeze({
       messages: built.messages,
       images: built.images,
+      messageAttachmentRanges: Object.freeze(built.messageAttachmentRanges.map(range => Object.freeze({ ...range }))),
       toolCount: built.toolCount,
       nativeSearchMaxPromptBytes: built.nativeSearchMaxPromptBytes,
       toolLimits: resolvedToolLimits ?? PROMPT_TOOL_LIMITS,

@@ -201,6 +201,7 @@ export function buildJsonCompletionResponse({
     imageCount,
     outputBytes,
     cachedPromptChars: continuationTurn?.cachedPromptChars ?? 0,
+    cachedImageCount: continuationTurn?.cachedImageCount ?? 0,
   });
   const finishReason = result.incomplete ? null : result.calls?.length ? 'tool_calls' : 'stop';
   const message = {

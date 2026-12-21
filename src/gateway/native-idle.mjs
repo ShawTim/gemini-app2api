@@ -12,28 +12,30 @@ export const ASYNC_DEEP_THINK_PLACEHOLDER_RE = /^\s*I'm on it\.\s*Responses with
  * Preserves strict priority: an enabled lower-priority timer never runs while
  * a higher-priority condition matches with its own deadline disabled (null). */
 export const DEFAULT_POST_COMPLETE_GRACE_MS = 2_000;
-export const DEFAULT_MEDIA_CONTINUATION_POST_COMPLETE_GRACE_MS = 6_000;
+export const DEFAULT_CONTINUATION_POST_COMPLETE_GRACE_MS = 15_000;
+export const DEFAULT_MEDIA_CONTINUATION_POST_COMPLETE_GRACE_MS = DEFAULT_CONTINUATION_POST_COMPLETE_GRACE_MS;
 
-/** Multimodal turns (with uploaded images/files) take ~1.5-3.5s after modelComplete
- * for Google Robin to persist the media attachment before emitting HTTP/2 END_STREAM.
- * Widen the default 2s grace window to 6s only when continuation capture is armed and
- * no explicit custom/test grace override was supplied, so Turn 1 seeds cleanly without
- * adding latency to text-only turns or short-timer unit tests.
+/** Continuation-captured turns (text or multimodal) can take several seconds after
+ * modelComplete for Google Robin to persist the turn and emit HTTP/2 END_STREAM.
+ * Widen the default 2s grace window to 15s only when continuation capture is armed
+ * and no explicit constructor/context override was supplied, so turns seed cleanly
+ * without stalling non-capture turns or explicit/short-timer configurations.
  */
 export function resolvePostCompleteGraceMs({
   configuredGraceMs = DEFAULT_POST_COMPLETE_GRACE_MS,
+  hasExplicitConfig = false,
   hasContextOverride = false,
-  hasImages = false,
+  hasImages: _hasImages = false,
   captureContinuation = false,
 } = {}) {
   if (
     configuredGraceMs !== null &&
-    hasImages &&
     captureContinuation &&
     !hasContextOverride &&
+    !hasExplicitConfig &&
     configuredGraceMs === DEFAULT_POST_COMPLETE_GRACE_MS
   ) {
-    return DEFAULT_MEDIA_CONTINUATION_POST_COMPLETE_GRACE_MS;
+    return DEFAULT_CONTINUATION_POST_COMPLETE_GRACE_MS;
   }
   return configuredGraceMs;
 }
@@ -77,23 +79,39 @@ export function resolveTurnIdleConfig(context, defaults) {
 export function selectIdleDeadline(facts, now = Date.now()) {
   if (!facts?.verified) return { kind: null, ms: null };
   const elapsed = anchor => (anchor !== null && anchor !== undefined ? Math.max(0, now - anchor) : 0);
-  const completeRemaining = (facts.modelComplete && facts.postCompleteGraceMs !== null)
+  let completeRemaining = (facts.modelComplete && facts.postCompleteGraceMs !== null)
     ? Math.max(0, facts.postCompleteGraceMs - elapsed(facts.modelCompleteAt))
     : null;
+  if (completeRemaining !== null && facts.postCompleteAutoWidened && Number.isFinite(facts.turnDeadlineAt)) {
+    const baseGraceMs = facts.postCompleteBaseGraceMs ?? DEFAULT_POST_COMPLETE_GRACE_MS;
+    const baseRemaining = Math.max(0, baseGraceMs - elapsed(facts.modelCompleteAt));
+    const budgetRemaining = Math.max(0, facts.turnDeadlineAt - now - 250);
+    completeRemaining = Math.min(completeRemaining, Math.max(baseRemaining, budgetRemaining));
+  }
   if (facts.hasLiveToolError || facts.hasClosedToolError) {
+    const errorCapMs = facts.postToolErrorCompleteCapMs ?? facts.postCompleteGraceMs;
+    const errorCompleteRemaining = (facts.modelComplete && errorCapMs !== null)
+      ? Math.max(0, errorCapMs - elapsed(facts.modelCompleteAt))
+      : null;
     const toolErrorRemaining = facts.hasLiveToolError
       ? (facts.postToolIdleMs === null ? null : Math.max(0, (facts.liveToolErrorDeadline ?? now) - now))
       : (facts.postToolIdleMs === null ? null : Math.max(0, facts.postToolIdleMs - elapsed(facts.lastTextProgressAt)));
-    if (toolErrorRemaining !== null && (completeRemaining === null || toolErrorRemaining <= completeRemaining)) {
+    if (toolErrorRemaining !== null && (errorCompleteRemaining === null || toolErrorRemaining <= errorCompleteRemaining)) {
       return { kind: 'post_tool_error', ms: toolErrorRemaining };
     }
-    if (completeRemaining !== null) {
-      return { kind: 'post_tool_error', ms: completeRemaining };
+    if (errorCompleteRemaining !== null) {
+      return { kind: 'post_tool_error', ms: errorCompleteRemaining };
     }
     return { kind: null, ms: null };
   }
   if (facts.modelComplete && facts.hasText) {
-    return { kind: 'post_complete', ms: completeRemaining };
+    const capMs = (facts.streamingTool || facts.requiredToolUnsatisfied)
+      ? (facts.postToolErrorCompleteCapMs ?? facts.postCompleteGraceMs)
+      : null;
+    const effectiveCompleteRemaining = (capMs !== null && completeRemaining !== null)
+      ? Math.min(completeRemaining, Math.max(0, capMs - elapsed(facts.modelCompleteAt)))
+      : completeRemaining;
+    return { kind: 'post_complete', ms: effectiveCompleteRemaining };
   }
   if (facts.hasLiveCalls && !facts.streamingTool) {
     return {

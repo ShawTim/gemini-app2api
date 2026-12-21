@@ -43,6 +43,7 @@ export const ALLOWED_PI_RUNTIME_FILES = Object.freeze([
   'src/gateway/oauth-client-defaults.mjs',
   'src/gateway/automatic-recovery.mjs',
   'src/gateway/continuation-cache.mjs',
+  'src/gateway/continuation-prompt.mjs',
   'src/gateway/continuation-turn.mjs',
   'src/gateway/conversation-auto-cleanup.mjs',
   'src/gateway/image-download.mjs',

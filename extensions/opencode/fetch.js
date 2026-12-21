@@ -5,6 +5,7 @@ import { createImageBlobCache } from '../../src/gateway/image-upload.mjs';
 import { automaticRecoveryKind as defaultAutomaticRecoveryKind } from '../../src/gateway/automatic-recovery.mjs';
 import {
   PLUGIN_PRE_OUTPUT_CONTINUATION_FALLBACK_CODES,
+  continuationProviderOptions,
   createContinuationTurn,
 } from '../../src/gateway/continuation-turn.mjs';
 import { measurePromptImagePayload } from '../../src/openai-usage.mjs';
@@ -365,9 +366,7 @@ export function createOpenCodeFetch({
                     recoveryReason,
                     getOutputCommitState,
                     timeoutMs,
-                    ...(wireOptions.wireMessages ? { wireMessages: wireOptions.wireMessages } : {}),
-                    ...(wireOptions.continuation ? { continuation: wireOptions.continuation } : {}),
-                    captureContinuation: wireOptions.captureContinuation,
+                    ...continuationProviderOptions(wireOptions),
                   });
                   recordTurnConversation(turnResult);
                   return turnResult;

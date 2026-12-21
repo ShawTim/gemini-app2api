@@ -329,6 +329,7 @@ export async function createOpenCodeSseResponse({
           imageCount,
           outputBytes: publishedBytes + publishedThoughtBytes,
           cachedPromptChars: continuationTurn?.cachedPromptChars ?? 0,
+          cachedImageCount: continuationTurn?.cachedImageCount ?? 0,
         });
         await sendUsageChunk(usage);
       }
@@ -374,6 +375,7 @@ export async function createOpenCodeSseResponse({
               imageCount,
               outputBytes: publishedBytes + publishedThoughtBytes,
               cachedPromptChars: activeStreamContinuationTurn?.cachedPromptChars ?? 0,
+              cachedImageCount: activeStreamContinuationTurn?.cachedImageCount ?? 0,
             });
             await sendUsageChunk(usage);
           }

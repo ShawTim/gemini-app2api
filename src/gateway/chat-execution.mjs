@@ -9,6 +9,7 @@ import {
 import { RESPONSE_TOOL_IDENTITIES } from "../responses-tool-namespaces.mjs";
 import {
   GATEWAY_PRE_OUTPUT_CONTINUATION_FALLBACK_CODES,
+  continuationProviderOptions,
   createContinuationTurn,
 } from "./continuation-turn.mjs";
 import { fault } from "./state.mjs";
@@ -199,7 +200,7 @@ export function createChatExecutor({
         delivery: {
           isReplayBlocked: (err) => delivery.attemptDisposition(err).replayBlocked,
           discard: () => delivery.discard(),
-          setCachedPromptChars: (chars) => delivery.setCachedPromptChars(chars),
+          setCachedPromptChars: (chars, images) => delivery.setCachedPromptChars(chars, images),
           onStatusChange: (nextStatus) => {
             if (!res.headersSent && nextStatus) {
               res.setHeader("X-Gemini-Prefix-Cache", nextStatus);
@@ -273,9 +274,7 @@ export function createChatExecutor({
               try {
                 const turnResult = await provider.runTurn(acc, canonical, event => delivery.accept(event), {
                   ...baseTurnOptions,
-                  ...(wireOptions.wireMessages ? { wireMessages: wireOptions.wireMessages } : {}),
-                  ...(wireOptions.continuation ? { continuation: wireOptions.continuation } : {}),
-                  captureContinuation: wireOptions.captureContinuation,
+                  ...continuationProviderOptions(wireOptions),
                 });
                 if (turnResult?.conversationId) {
                   observedTurnConversations.push({ accountId: acc, conversationId: turnResult.conversationId });

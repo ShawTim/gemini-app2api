@@ -1,6 +1,7 @@
-/** Product direct provider: one bounded native turn, no retries, execution or
- * unverified output. Full history replay only: continuation is intentionally OFF
- * and continuation:true is rejected until an owner/session-bound design exists.
+/** Product direct provider: bounded native turn (optional single stale-blob
+ * refresh on non-continuation turns; zero retries on continuation turns),
+ * owner/session-bound continuation delta support with Full Replay fallback,
+ * and no tool execution or unverified output.
  * This does not change the legacy provider, shared codecs or research transport.
  */
 import crypto from 'node:crypto';
@@ -24,6 +25,7 @@ import { decodeContinuationHandle, frameInfo, safeFailure } from './gateway/nati
 import {
   ASYNC_DEEP_THINK_PLACEHOLDER_RE,
   DEFAULT_POST_COMPLETE_GRACE_MS,
+  DEFAULT_CONTINUATION_POST_COMPLETE_GRACE_MS,
   DEFAULT_MEDIA_CONTINUATION_POST_COMPLETE_GRACE_MS,
   resolvePostCompleteGraceMs,
   validateIdleMs,
@@ -38,7 +40,7 @@ import {
   createThoughtBuffer,
 } from './gateway/native-stream-buffer.mjs';
 export { MODEL_ALIASES, MODEL_SPECS, NATIVE_MODELS, canonicalModel, normalizeChatRequest, normalizeResponsesRequest, writeChatResponse, writeResponsesResponse };
-export { DEFAULT_POST_COMPLETE_GRACE_MS, DEFAULT_MEDIA_CONTINUATION_POST_COMPLETE_GRACE_MS, resolvePostCompleteGraceMs, selectIdleDeadline };
+export { DEFAULT_POST_COMPLETE_GRACE_MS, DEFAULT_CONTINUATION_POST_COMPLETE_GRACE_MS, DEFAULT_MEDIA_CONTINUATION_POST_COMPLETE_GRACE_MS, resolvePostCompleteGraceMs, selectIdleDeadline };
 
 const fail = (code, status = 502) => { throw protocolError(code, status); };
 const IDLE_TIMEOUT_SENTINEL = Symbol('IDLE_TIMEOUT_SENTINEL');
@@ -47,7 +49,10 @@ export const EXECUTE_NATIVE_TURN = Symbol('executeNativeTurn');
 export const INSPECTED_TOOL_REPORTS = Symbol('inspectedToolReports');
 
 export class NativeDirectProvider {
-  constructor(authManager, { openTurn, uploadImages = uploadNativeImages, downloadImages = downloadRemoteImages, deleteConversation = undefined, nativeToolRunner = undefined, blobCache = createImageBlobCache(), timeoutMs = 600_000, postCompleteGraceMs = DEFAULT_POST_COMPLETE_GRACE_MS, postToolIdleMs = 6_000, postOutputIdleMs = 15_000, postOutputToolIdleMs = undefined, maxPostOutputThoughtHoldMs = undefined, modelAlias = 'gemini-neon', continuation = false, allowTextSnapshotReplacement = false, allowAutoModel = false } = {}) {
+  #hasExplicitPostCompleteGraceMs = false;
+
+  constructor(authManager, options = {}) {
+    const { openTurn, uploadImages = uploadNativeImages, downloadImages = downloadRemoteImages, deleteConversation = undefined, nativeToolRunner = undefined, blobCache = createImageBlobCache(), timeoutMs = 600_000, postCompleteGraceMs = DEFAULT_POST_COMPLETE_GRACE_MS, postToolIdleMs = 6_000, postOutputIdleMs = 15_000, postOutputToolIdleMs = undefined, maxPostOutputThoughtHoldMs = undefined, modelAlias = 'gemini-neon', continuation = false, allowTextSnapshotReplacement = false, allowAutoModel = false } = options;
     if (!authManager || typeof authManager.getValidAccessToken !== 'function') throw new TypeError('authManager.getValidAccessToken required');
     if (typeof openTurn !== 'function') throw new TypeError('openTurn required');
     if (typeof uploadImages !== 'function') throw new TypeError('uploadImages required');
@@ -71,6 +76,7 @@ export class NativeDirectProvider {
     if (!allowedModels.includes(resolvedAlias)) throw protocolError('UNSUPPORTED_MODEL', 400);
     this.authManager = authManager; this.openTurn = openTurn; this.uploadImages = uploadImages; this.timeoutMs = timeoutMs;
     this.postCompleteGraceMs = resolvedPostCompleteGraceMs;
+    this.#hasExplicitPostCompleteGraceMs = options.postCompleteGraceMs !== undefined;
     this.postToolIdleMs = resolvedPostToolIdleMs;
     this.postOutputIdleMs = resolvedPostOutputIdleMs;
     this.postOutputToolIdleMs = resolvedPostOutputToolIdleMs;
@@ -187,7 +193,19 @@ export class NativeDirectProvider {
     // Never seed/capture continuation when a retry appended toolRecoveryInstruction,
     // because the upstream prompt diverges from the client's canonical history.
     const captureContinuation = Boolean((context.captureContinuation === true && !recoveryInstruction) || continuationRequest);
-    if (
+    const hasDeltaWire =
+      continuationRequest &&
+      !recoveryInstruction &&
+      context.deltaWire &&
+      typeof context.deltaWire === 'object' &&
+      Array.isArray(context.deltaWire.messages) &&
+      context.deltaWire.messages.length === 1;
+    if (hasDeltaWire) {
+      const deltaImages = Array.isArray(context.deltaWire.images) ? context.deltaWire.images : [];
+      if (deltaImages.some(image => image?.url)) fail('UNSUPPORTED_CONTINUATION_MEDIA', 400);
+      messages = context.deltaWire.messages;
+      images = deltaImages;
+    } else if (
       continuationRequest &&
       Array.isArray(context.wireMessages) &&
       context.wireMessages.length === 1 &&
@@ -200,10 +218,15 @@ export class NativeDirectProvider {
     }
     const effectivePostCompleteGraceMs = resolvePostCompleteGraceMs({
       configuredGraceMs: postCompleteGraceMs,
+      hasExplicitConfig: this.#hasExplicitPostCompleteGraceMs,
       hasContextOverride: context.postCompleteGraceMs !== undefined,
       hasImages: images.length > 0,
       captureContinuation,
     });
+    const postCompleteAutoWidened = effectivePostCompleteGraceMs !== postCompleteGraceMs;
+    const postToolErrorCompleteCapMs = postCompleteAutoWidened
+      ? postCompleteGraceMs
+      : effectivePostCompleteGraceMs;
     const autoSearch = Boolean(body.native_search) && body.model === 'gemini-auto';
     const isAutoModel = body.model === 'gemini-auto';
     const modeCategory = isAutoModel ? null : MODEL_MODES[body.model];
@@ -225,6 +248,7 @@ export class NativeDirectProvider {
     const abort = () => stop(context.signal?.reason?.code === 'REQUEST_DEADLINE'
       ? protocolError('NATIVE_TURN_TIMEOUT', 504) : protocolError('NATIVE_TURN_ABORTED', 499));
     context.signal?.addEventListener('abort', abort, { once: true });
+    const turnDeadlineAt = Date.now() + timeoutMs;
     timer = setTimeout(() => stop(protocolError('NATIVE_TURN_TIMEOUT', 504)), timeoutMs);
     const bounded = promise => Promise.race([promise, deadline]);
     // Attribution requirements are declared once in openai-contract.
@@ -353,6 +377,7 @@ export class NativeDirectProvider {
         const snap = (verified && !liveStream.toolError) ? classifyIdleSnapshot() : { kind: 'none' };
         const hasParsedCalls = liveStream.calls.length > 0 || snap.hasCalls === true;
         const awaitingOptionalTool = policy.enabled && policy.choice === 'auto' && !hasParsedCalls;
+        const requiredToolUnsatisfied = Boolean(policy.enabled && (policy.choice === 'required' || policy.forced) && !hasParsedCalls);
         const { kind: idleKind, ms: idleMs } = selectIdleDeadline({
           verified,
           hasText: rawText.trim().length > 0,
@@ -361,13 +386,18 @@ export class NativeDirectProvider {
           modelComplete,
           hasLiveCalls: hasParsedCalls,
           streamingTool: snap.kind === 'streaming_tool',
+          requiredToolUnsatisfied,
           cleanOutput: snap.kind === 'clean_output' && !hasParsedCalls,
           awaitingOptionalTool,
           liveToolErrorDeadline: liveStream.toolErrorDeadline,
           lastTextProgressAt,
           lastGenerationProgressAt,
           modelCompleteAt,
+          turnDeadlineAt,
+          postCompleteAutoWidened,
+          postCompleteBaseGraceMs: postCompleteGraceMs,
           postCompleteGraceMs: effectivePostCompleteGraceMs,
+          postToolErrorCompleteCapMs,
           postToolIdleMs,
           postOutputIdleMs,
           postOutputToolIdleMs,
@@ -693,15 +723,19 @@ export class NativeDirectProvider {
           break;
         } catch (turnErr) {
           const safeErr = safeFailure(turnErr);
-          const canRetryFreshBlobs =
-            blobAttempt === 0 &&
+          const isStaleBlob =
             usedCachedKeys.length > 0 &&
             frames === 0 &&
             !outputObserved &&
             !controller.signal.aborted &&
             STALE_BLOB_CODES.has(safeErr.code);
-          if (!canRetryFreshBlobs) throw turnErr;
-          for (const key of usedCachedKeys) this.blobCache?.delete(key);
+          if (isStaleBlob) {
+            for (const key of usedCachedKeys) this.blobCache?.delete(key);
+          }
+          // Never resend a continuation handle inside the inner blob-retry loop:
+          // invalidate the stale blob key and rethrow so createContinuationTurn
+          // enforces single-use delta, plugin 412 no-retry, and Full Replay fallback.
+          if (!isStaleBlob || blobAttempt !== 0 || continuationRequest) throw turnErr;
           try { turn?.cancel(); } catch {}
           turn = null; iterator = null; ended = false; grpc = null; httpStatus = null;
           phase = 'upload';
