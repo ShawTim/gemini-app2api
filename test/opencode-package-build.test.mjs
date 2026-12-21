@@ -46,4 +46,11 @@ test('verifyOpenCodePackageStaging packs, unpacks, and passes OpenCode plugin ho
   assert.equal(result.package, 'opencode-gemini-app');
   assert.equal(result.runtimeSmoke, 'passed');
   assert.ok(result.unpackedFiles >= 35);
+
+  const meta = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '..', 'extensions', 'opencode', 'package-meta.json'), 'utf8'));
+  assert.equal(meta.magpie?.maxConcurrency, 2);
+  assert.match(meta.magpie?.icon || '', /^https:\/\//);
+  assert.ok(Buffer.byteLength(meta.magpie?.name || '', 'utf8') <= 80);
+  assert.ok(Buffer.byteLength(meta.magpie?.summary?.en || '', 'utf8') <= 300);
+  assert.ok(Buffer.byteLength(meta.magpie?.summary?.zh || '', 'utf8') <= 300);
 });

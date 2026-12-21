@@ -199,6 +199,7 @@ export function buildOpenCodePackage({
     repository: meta.repository,
     bugs: meta.bugs,
     keywords: meta.keywords,
+    ...(meta.magpie ? { magpie: meta.magpie } : {}),
     engines: meta.engines || { node: '>=22.0.0' },
     files: publishedFiles,
     dependencies: {},

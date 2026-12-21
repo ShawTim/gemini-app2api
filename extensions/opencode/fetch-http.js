@@ -113,6 +113,11 @@ export function getRequestHeader(input, init, name) {
   }
 }
 
+const MAGPIE_EFFORT_ALIASES = Object.freeze({
+  off: 'none',
+  max: 'xhigh',
+});
+
 // Map Magpie's selected variant effort (x-magpie-effort) and OpenCode's variant
 // option casing into the canonical reasoning_effort field this plugin accepts.
 export function applyReasoningEffortInput(rawBody, magpieEffort) {
@@ -143,7 +148,10 @@ export function applyReasoningEffortInput(rawBody, magpieEffort) {
     }
   }
 
-  const effort = typeof magpieEffort === 'string' ? magpieEffort.trim().toLowerCase() : '';
+  const rawHeaderEffort = typeof magpieEffort === 'string' ? magpieEffort.trim().toLowerCase() : '';
+  const effort = Object.hasOwn(MAGPIE_EFFORT_ALIASES, rawHeaderEffort)
+    ? MAGPIE_EFFORT_ALIASES[rawHeaderEffort]
+    : rawHeaderEffort;
   if (effort) {
     if (!Object.hasOwn(REASONING_EFFORT_LEVELS, effort)) {
       throw Object.assign(new Error('Invalid reasoning effort'), {
