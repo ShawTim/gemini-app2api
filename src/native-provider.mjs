@@ -52,7 +52,7 @@ export class NativeDirectProvider {
   #hasExplicitPostCompleteGraceMs = false;
 
   constructor(authManager, options = {}) {
-    const { openTurn, uploadImages = uploadNativeImages, downloadImages = downloadRemoteImages, deleteConversation = undefined, nativeToolRunner = undefined, blobCache = createImageBlobCache(), timeoutMs = 600_000, postCompleteGraceMs = DEFAULT_POST_COMPLETE_GRACE_MS, postToolIdleMs = 6_000, postOutputIdleMs = 15_000, postOutputToolIdleMs = undefined, maxPostOutputThoughtHoldMs = undefined, modelAlias = 'gemini-neon', continuation = false, allowTextSnapshotReplacement = false, allowAutoModel = false } = options;
+    const { openTurn, uploadImages = uploadNativeImages, downloadImages = downloadRemoteImages, deleteConversation = undefined, nativeToolRunner = undefined, blobCache = createImageBlobCache(), timeoutMs = 600_000, postCompleteGraceMs = DEFAULT_POST_COMPLETE_GRACE_MS, postToolIdleMs = 6_000, postOutputIdleMs = 15_000, postOutputToolIdleMs = undefined, maxPostOutputThoughtHoldMs = undefined, modelAlias = 'gemini-neon', continuation = false, allowTextSnapshotReplacement = false, allowAutoModel = false, clientInstanceId = null } = options;
     if (!authManager || typeof authManager.getValidAccessToken !== 'function') throw new TypeError('authManager.getValidAccessToken required');
     if (typeof openTurn !== 'function') throw new TypeError('openTurn required');
     if (typeof uploadImages !== 'function') throw new TypeError('uploadImages required');
@@ -89,6 +89,7 @@ export class NativeDirectProvider {
     this.allowTextSnapshotReplacement = allowTextSnapshotReplacement;
     this.allowAutoModel = allowAutoModel;
     this.modelAlias = resolvedAlias; this.continuationEnabled = false;
+    this.clientInstanceId = typeof clientInstanceId === 'string' && clientInstanceId.trim() ? clientInstanceId.trim() : null;
   }
 
   async #resolveImageAttachments(accountId, token, images, { signal, timeoutMs, bypassCache = false } = {}) {
@@ -350,11 +351,16 @@ export class NativeDirectProvider {
         phase = 'open';
         let markOpenHeaders = null;
         try { markOpenHeaders = context.timing?.openStart?.() ?? null; } catch {}
+        const resolvedClientInstanceId =
+          (typeof context.clientInstanceId === 'string' && context.clientInstanceId.trim() ? context.clientInstanceId.trim() : null) ??
+          this.clientInstanceId ??
+          (typeof this.authManager?.getClientInstanceId === 'function' ? this.authManager.getClientInstanceId(accountId) : null);
         turn = openTurn(token, { messages, images: attachments, temporaryChat: temporaryChatForMode(modeCategory),
           ...(continuationRequest ? { continuation: continuationRequest.bytes } : {}),
           modeCategory: isAutoModel ? null : modeCategory,
           thinkingLevel: isAutoModel ? null : body.thinking_level,
           ...(isAutoModel ? { smartModelSelection: true } : {}),
+          ...(resolvedClientInstanceId ? { clientInstanceId: resolvedClientInstanceId } : {}),
           timeoutMs, signal: controller.signal,
           emitHeaders: incremental,
           ...(typeof markOpenHeaders === 'function' ? { onHeaders: () => { try { markOpenHeaders(); } catch {} } } : {}),

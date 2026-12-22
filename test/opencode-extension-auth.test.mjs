@@ -492,7 +492,7 @@ test('OpenCode runtime ownership (P1): switching accounts on a shared runtime is
     deleteConversation: async (tok, convId) => { deleted.push({ tok, convId }); return { ok: true }; },
     openTurn: (tok, opts) => {
       seq++;
-      seen.push({ tok, continuation: opts.continuation });
+      seen.push({ tok, continuation: opts.continuation, clientInstanceId: opts.clientInstanceId });
       return okTurn(`Reply ${seq}`, { convId: `c_rt_${seq}`, token: `tok_${seq}` });
     },
   })({});
@@ -514,6 +514,8 @@ test('OpenCode runtime ownership (P1): switching accounts on a shared runtime is
   assert.equal(rA.headers.get('x-gemini-prefix-cache'), 'miss', 'Account A must never hit Account B continuation handle');
   assert.equal(seen.at(-1).tok, 'a-shared-A');
   assert.equal(seen.at(-1).continuation, undefined);
+  assert.ok(seen[0].clientInstanceId && seen[1].clientInstanceId);
+  assert.notEqual(seen[0].clientInstanceId, seen[1].clientInstanceId, 'distinct accounts must use distinct clientInstanceIds');
   assert.equal(deleted.some((d) => d.convId === 'c_rt_1' && d.tok === 'a-shared-A'), false);
 
   // Logout on loader 2 then re-login B while loader 1 remains on A -> still strictly isolated
@@ -551,7 +553,7 @@ test('OpenCode runtime rotation & tier authority (P2): verified rotation preserv
     decodeSubscription: (buf) => ({ tier: buf.toString('utf8') }),
     openTurn: (_tok, opts) => {
       seq++;
-      modes.push({ modeCategory: opts.modeCategory, smartModelSelection: opts.smartModelSelection });
+      modes.push({ modeCategory: opts.modeCategory, smartModelSelection: opts.smartModelSelection, clientInstanceId: opts.clientInstanceId });
       const cid = Buffer.isBuffer(opts.continuation) ? 'c_rot_1' : `c_rot_${seq}`;
       return okTurn(`R${seq}`, { convId: cid, token: `t${seq}` });
     },
@@ -611,4 +613,6 @@ test('OpenCode runtime rotation & tier authority (P2): verified rotation preserv
   assert.equal((await rDowngraded.json()).model, 'gemini-auto', 'existing loader must respect 10-min registry tier TTL and route Free to Auto');
   assert.equal(modes.at(-1).modeCategory, null);
   assert.equal(modes.at(-1).smartModelSelection, true);
+  const rotIds = new Set(modes.map((m) => m.clientInstanceId));
+  assert.equal(rotIds.size, 1, 'same-account turns and verified refresh rotations must keep one stable clientInstanceId');
 });

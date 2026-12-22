@@ -53,6 +53,7 @@ export function createOpenCodeFetch({
   getSubscriptionTier = () => 'unknown',
   getAccountEpoch = null,
   getActiveRuntime = null,
+  getClientInstanceId = null,
   openTurn = defaultOpenDirectTurn,
   uploadImages,
   automaticRecoveryKind = defaultAutomaticRecoveryKind,
@@ -357,12 +358,16 @@ export function createOpenCodeFetch({
           }
         }
 
+        const resolvedClientInstanceId =
+          activeRt?.clientInstanceId ??
+          (typeof getClientInstanceId === 'function' ? getClientInstanceId() : null);
         const provider = new NativeDirectProvider(
           { getValidAccessToken: async () => currentToken },
           {
             openTurn,
             ...(uploadImages ? { uploadImages } : {}),
             blobCache: activeBlobCache,
+            ...(resolvedClientInstanceId ? { clientInstanceId: resolvedClientInstanceId } : {}),
             modelAlias: payload.model,
             allowAutoModel: isAuto,
             timeoutMs,

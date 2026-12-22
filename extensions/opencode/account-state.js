@@ -167,6 +167,7 @@ export function createAccountStateRegistry({
 
   function createRuntime(accountKey) {
     const id = `rt${++nextRuntimeSeq}_${String(accountKey || 'ephemeral').slice(-10)}`;
+    const clientInstanceId = crypto.randomUUID();
     let continuationCache = null;
     let revoked = false;
     const cleanup = createOpenCodeAutoCleanup({
@@ -179,6 +180,7 @@ export function createAccountStateRegistry({
     const blobCache = createImageBlobCache({ now });
     const runtime = {
       id,
+      clientInstanceId,
       accountKey,
       autoCleanup: cleanup.autoCleanup,
       blobCache,
