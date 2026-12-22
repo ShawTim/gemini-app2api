@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startLoopbackLogin as realStartLoopbackLogin, refreshNativeCredential as realRefreshNativeCredential } from '../native-wire/oauth-loopback.mjs';
-import { createGeminiAppOpenCodePlugin } from '../extensions/opencode/index.js';
+import { createGeminiAppOpenCodePlugin } from '../extensions/opencode/plugin.js';
 import { OPENCODE_MODELS } from '../extensions/opencode/models.js';
 import {
   VIRTUAL_BASE_URL,
@@ -438,4 +438,41 @@ test('OpenCode usage/store regressions: decoupled shared refresh cancellation, s
   tierLogoutAuth = null;
   assert.equal((await tierClearHooks.auth.usage(async () => tierLogoutAuth)).error, 'not signed in');
   assert.ok((await tierClearHooks.provider.models({ models: OPENCODE_MODELS }))['gemini-neon'], 'displayTierState must reset after logout');
+});
+
+test('OpenCode Magpie multi-account: provider.models(provider, { auth }) isolates tiers across Pro/Free accounts with cold-start probe', async () => {
+  const quotaBytes = usagePayload([{ label: 'Current usage', percent: 0.1, resetsAtSeconds: 1_799_000_000 }]);
+  let probeCalls = 0;
+  const hooks = await createGeminiAppOpenCodePlugin({
+    fetchGoogleQuota: async () => ({ payload: quotaBytes }),
+    fetchGoogleSubscription: async (token) => {
+      probeCalls++;
+      return { payload: Buffer.from(token === 'a-free' ? 'free' : 'pro') };
+    },
+    decodeSubscription: (buf) => ({ tier: buf.toString('utf8') }),
+  })({});
+
+  const proAuth = makeOAuthCred({ refresh: 'r-magpie-pro', access: 'a-pro' });
+  const freeAuth = makeOAuthCred({ refresh: 'r-magpie-free', access: 'a-free' });
+
+  // 1. Cold-start concurrent models() probes resolve per-account tiers without prior usage()/chat calls
+  const [proCold, freeCold] = await Promise.all([
+    hooks.provider.models({ models: OPENCODE_MODELS }, { auth: proAuth }),
+    hooks.provider.models({ models: OPENCODE_MODELS }, { auth: freeAuth }),
+  ]);
+  assert.deepEqual(Object.keys(proCold), ['gemini-neon', 'gemini-carbon', 'gemini-helium', 'gemini-auto']);
+  assert.deepEqual(Object.keys(freeCold), ['gemini-auto']);
+  assert.equal(probeCalls, 2);
+
+  // 2. Subsequent usage() on Free MUST NOT contaminate Pro's model list, and vice versa
+  assert.equal((await hooks.auth.usage(async () => freeAuth)).plan, 'Free');
+  assert.deepEqual(Object.keys(await hooks.provider.models({ models: OPENCODE_MODELS }, { auth: proAuth })), [
+    'gemini-neon', 'gemini-carbon', 'gemini-helium', 'gemini-auto',
+  ]);
+  assert.equal((await hooks.auth.usage(async () => proAuth)).plan, 'AI Pro');
+  assert.deepEqual(Object.keys(await hooks.provider.models({ models: OPENCODE_MODELS }, { auth: freeAuth })), ['gemini-auto']);
+
+  // 3. Explicit signed-out context ({ auth: null }) never borrows another account's tier
+  const signedOutModels = await hooks.provider.models({ models: OPENCODE_MODELS }, { auth: null });
+  assert.equal(Object.keys(signedOutModels).length, 4);
 });

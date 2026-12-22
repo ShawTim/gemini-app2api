@@ -63,6 +63,7 @@ export function createOpenCodeFetch({
   streamThoughts = false,
   prefixCache = true,
   continuationCache: providedContinuationCache = null,
+  blobCache: providedBlobCache = null,
   autoDeleteConversations = undefined,
   deleteConversation = undefined,
   autoCleanup: providedAutoCleanup = null,
@@ -71,7 +72,7 @@ export function createOpenCodeFetch({
   if (typeof resolveAccessToken !== 'function') {
     throw new TypeError('resolveAccessToken is required');
   }
-  const blobCache = createImageBlobCache();
+  const blobCache = providedBlobCache || createImageBlobCache();
   const prefixCacheEnabled = Boolean(prefixCache);
   let continuationCache = providedContinuationCache;
   const managedCleanup = providedAutoCleanup

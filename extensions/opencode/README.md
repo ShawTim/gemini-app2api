@@ -20,9 +20,10 @@ Install directly inside Magpie so Magpie's native UI manages accounts, quotas, f
 
 ```sh
 magpie plugin add opencode-gemini-app
+magpie plugin login gemini-app
 ```
 
-Or open the Magpie install preview link: <https://usemagpie.ai/p/opencode-gemini-app>
+Or open the Magpie install preview link: <https://usemagpie.ai/p/opencode-gemini-app> and sign in via Magpie's built-in **Plugins** UI.
 
 ### OpenCode V2 (`>=2.0.0`, recommended)
 
@@ -52,10 +53,15 @@ Add `opencode-gemini-app` to `plugin` in your `opencode.json`:
 }
 ```
 
-The package automatically exposes OpenCode V2's server plugin on `./server` and OpenCode V1's plugin entrypoint on `.`, registering the `gemini-app` provider and its models (`gemini-neon`, `gemini-carbon`, `gemini-helium`, `gemini-auto`) with no manual provider block required.
+The package exposes a dual-compatible `./server` entrypoint (supporting OpenCode V2, OpenCode 1.x, and Magpie) alongside `.`, registering the `gemini-app` provider and its models (`gemini-neon`, `gemini-carbon`, `gemini-helium`, `gemini-auto`) with no manual provider block required.
 
 ## Sign In & Select a Model
 
+### Magpie
+1. Run `magpie plugin login gemini-app` in your terminal, or open Magpie's **Plugins → Gemini App (Direct HTTP/2)** panel and click **Sign in** (you can add multiple Google accounts directly inside Magpie; each account's model eligibility and quota card are isolated automatically).
+2. Select `gemini-neon`, `gemini-carbon`, `gemini-helium`, or `gemini-auto` from Magpie's model picker or routing rules.
+
+### OpenCode (V2 & V1)
 1. Open OpenCode and run:
    ```text
    /connect

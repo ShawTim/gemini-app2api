@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { varintField as v } from '../native-wire/protobuf.mjs';
-import { createGeminiAppOpenCodePlugin } from '../extensions/opencode/index.js';
+import { createGeminiAppOpenCodePlugin } from '../extensions/opencode/plugin.js';
 import {
   DEFAULT_OPENCODE_TIMEOUT_MS,
   MAX_OPENCODE_TIMEOUT_MS,
