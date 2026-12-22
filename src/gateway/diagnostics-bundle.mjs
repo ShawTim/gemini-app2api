@@ -1,0 +1,195 @@
+import { safeNativeEvidence } from './native-evidence.mjs';
+
+const CODE_RE = /^[A-Z0-9_]{1,64}$/;
+const TOKEN_RE = /^[a-zA-Z0-9._-]{1,48}$/;
+const SENSITIVE_VALUE_RE = /https?:|@|Bearer\s|sk-|gsk_|AIza|ya29\.|1\/\/|GOCSPX-/i;
+const SAFE_PREFIX_CACHE_STATUSES = new Set(['hit', 'miss', 'seed', 'bypass', 'fallback', 'disabled']);
+const SAFE_KNOWN_PATHS = new Set([
+  '/v1/chat/completions',
+  '/v1/responses',
+  '/v1/models',
+  '/v1/images/generations',
+  '/v1/music/generations',
+  '/v1/videos/generations',
+  '/mcp',
+  '/admin/api/playground',
+  '/admin/api/accounts/test',
+]);
+
+function safeCode(value) {
+  return typeof value === 'string' && CODE_RE.test(value) ? value : null;
+}
+
+function safeToken(value) {
+  return typeof value === 'string' && TOKEN_RE.test(value) && value !== '__proto__' && value !== 'prototype' && value !== 'constructor'
+    ? value
+    : null;
+}
+
+function safePath(value) {
+  if (typeof value !== 'string' || !value) return null;
+  const clean = value.split(/[?#]/, 1)[0];
+  return SAFE_KNOWN_PATHS.has(clean) ? clean : '[other endpoint]';
+}
+
+function sanitizeDiagnosticsNativeEvidence(raw) {
+  const safe = safeNativeEvidence(raw);
+  if (!safe) return undefined;
+  const { upstreamMessage: _omit, ...rest } = safe;
+  return Object.keys(rest).length ? rest : undefined;
+}
+
+function sanitizePrefixCacheSummary(pc) {
+  if (!pc || typeof pc !== 'object' || Array.isArray(pc)) return pc;
+  const { accounts: _omitAccounts, ...summary } = pc;
+  return summary;
+}
+
+function sanitizeSettingsSummary(settings) {
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return settings;
+  const copy = { ...settings };
+  for (const key of ['outboundUserAgent', 'effectiveOutboundUserAgent']) {
+    if (typeof copy[key] === 'string' && SENSITIVE_VALUE_RE.test(copy[key])) {
+      copy[key] = '[redacted]';
+    }
+  }
+  return copy;
+}
+
+function incrementCount(map, key) {
+  map[key] = (map[key] || 0) + 1;
+}
+
+function summarizeAccounts(accounts) {
+  const list = Array.isArray(accounts) ? accounts : [];
+  const byStatus = Object.create(null);
+  const byTier = Object.create(null);
+  const quotaErrorCodes = Object.create(null);
+  let enabled = 0;
+  let disabled = 0;
+  let routable = 0;
+  let historyOffCount = 0;
+
+  for (const acc of list) {
+    if (!acc || typeof acc !== 'object') continue;
+    if (acc.enabled === false) disabled += 1;
+    else enabled += 1;
+    if (acc.routingEligible === true) routable += 1;
+
+    incrementCount(byStatus, safeToken(acc.status) || 'unknown');
+    incrementCount(byTier, safeToken(acc.subscription?.tier) || 'unknown');
+
+    if (acc.history?.enabled === false) historyOffCount += 1;
+
+    const qCode = safeCode(acc.quota?.errorCode);
+    if (qCode) incrementCount(quotaErrorCodes, qCode);
+  }
+
+  const quotaErrorsObj = { ...quotaErrorCodes };
+  return {
+    total: list.length,
+    enabled,
+    disabled,
+    routable,
+    byStatus: { ...byStatus },
+    byTier: { ...byTier },
+    historyOffCount,
+    ...(Object.keys(quotaErrorsObj).length ? { quotaErrorCodes: quotaErrorsObj } : {}),
+  };
+}
+
+function summarizeRecentErrors(requests, limit = 12) {
+  if (!Array.isArray(requests)) return [];
+  const out = [];
+  for (const r of requests) {
+    if (out.length >= limit) break;
+    if (!r || typeof r !== 'object') continue;
+    const status = typeof r.status === 'number' && Number.isFinite(r.status) ? r.status : null;
+    const errorCode = safeCode(r.errorCode);
+    if ((status === null || status < 400) && !errorCode) continue;
+    const item = {
+      at: typeof r.at === 'string' || typeof r.at === 'number' ? r.at : null,
+      path: safePath(r.path),
+      model: safeToken(r.model),
+      status,
+      durationMs: typeof r.durationMs === 'number' && Number.isFinite(r.durationMs) ? r.durationMs : null,
+      errorCode,
+    };
+    if (typeof r.continued === 'boolean') item.continued = r.continued;
+    if (typeof r.prefixCacheStatus === 'string' && SAFE_PREFIX_CACHE_STATUSES.has(r.prefixCacheStatus)) {
+      item.prefixCacheStatus = r.prefixCacheStatus;
+    }
+    const bypass = safeToken(r.prefixCacheBypassReason);
+    if (bypass) item.prefixCacheBypassReason = bypass;
+    const cancel = safeToken(r.cancellationSource);
+    if (cancel) item.cancellationSource = cancel;
+    if (typeof r.providerAttempts === 'number' && Number.isFinite(r.providerAttempts)) {
+      item.providerAttempts = r.providerAttempts;
+    }
+    const ev = sanitizeDiagnosticsNativeEvidence(r.nativeEvidence);
+    if (ev) item.nativeEvidence = ev;
+    out.push(item);
+  }
+  return out;
+}
+
+function summarizeRecentFailovers(failovers, limit = 10) {
+  if (!Array.isArray(failovers)) return [];
+  const out = [];
+  for (const f of failovers) {
+    if (out.length >= limit) break;
+    if (!f || typeof f !== 'object') continue;
+    out.push({
+      at: typeof f.at === 'string' || typeof f.at === 'number' ? f.at : null,
+      reason: safeToken(f.reason) || 'unknown',
+    });
+  }
+  return out;
+}
+
+/**
+ * Builds the strictly redacted, zero-PII diagnostic snapshot returned by
+ * GET /admin/api/diagnostics. Never includes account IDs, labels, emails,
+ * OAuth tokens, API keys, session IDs, prompts, responses, or URLs.
+ */
+export function buildSanitizedDiagnosticsSnapshot(
+  overviewData = {},
+  {
+    runtime = {
+      nodeVersion: process.version,
+      platform: process.platform,
+      arch: process.arch,
+    },
+  } = {},
+) {
+  const o = overviewData && typeof overviewData === 'object' ? overviewData : {};
+  const accounts = Array.isArray(o.accounts) ? o.accounts : [];
+  const sessions = Array.isArray(o.sessions) ? o.sessions : [];
+  const failovers = Array.isArray(o.failovers) ? o.failovers : [];
+  return {
+    version: o.version,
+    mode: o.mode,
+    toolProtocol: o.toolProtocol,
+    ready: o.ready,
+    uptimeSeconds: o.uptimeSeconds,
+    runtime: {
+      nodeVersion: typeof runtime?.nodeVersion === 'string' ? runtime.nodeVersion.slice(0, 32) : 'unknown',
+      platform: typeof runtime?.platform === 'string' ? runtime.platform.slice(0, 32) : 'unknown',
+      arch: typeof runtime?.arch === 'string' ? runtime.arch.slice(0, 32) : 'unknown',
+    },
+    metrics: o.metrics,
+    prefixCache: sanitizePrefixCacheSummary(o.prefixCache),
+    modelTelemetry: o.modelTelemetry,
+    counts: {
+      accounts: accounts.length,
+      sessions: sessions.length,
+      keys: o.keyCount,
+      failovers: failovers.length,
+    },
+    accountSummary: summarizeAccounts(accounts),
+    recentErrors: summarizeRecentErrors(o.requests),
+    recentFailovers: summarizeRecentFailovers(failovers),
+    settings: sanitizeSettingsSummary(o.settings),
+    liveVerification: 'not_implied_by_health',
+  };
+}

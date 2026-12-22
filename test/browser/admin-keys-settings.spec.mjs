@@ -143,6 +143,17 @@ test("account confirmation/cancel/removal, unknown quota, settings and sanitized
   await expect(page.locator("#diagnostics-output")).toBeVisible();
   const output = await page.locator("#diagnostics-output").textContent();
   expect(output).not.toMatch(/synthetic-refresh|synthetic-access|clientSecret|password|Fixture/);
+  await page.evaluate(() => {
+    window.__copiedDiagReport = "";
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (v) => { window.__copiedDiagReport = v; } },
+    });
+  });
+  await page.locator("#copy-bug-report").click();
+  const bugReport = await page.evaluate(() => window.__copiedDiagReport);
+  expect(bugReport).toContain("### Gateway Diagnostics (Redacted)");
+  expect(bugReport).not.toMatch(/synthetic-refresh|synthetic-access|clientSecret|password|Fixture/);
   expect(f.seen.length).toBe(0);
 });
 

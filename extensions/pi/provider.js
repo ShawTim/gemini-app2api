@@ -115,6 +115,13 @@ function formatQuotaResetDisplay(rawTimestamp, nowMs = Date.now()) {
   return ` (resets ${countdown}, ${localText})`;
 }
 
+export function formatQuotaLookupError(err, loginCommand = '/login gemini-app') {
+  if (err?.code === 'QUOTA_AUTH_REJECTED') {
+    return `Google rejected the quota lookup (QUOTA_AUTH_REJECTED). Google Workspace or managed accounts may not expose consumer quota windows, so chat may still work; if sign-in expired or chat also fails, run \`${loginCommand}\` to sign in again.`;
+  }
+  return `Failed to fetch Gemini quota: ${err instanceof Error ? err.message : String(err)}`;
+}
+
 export function formatQuotaDisplay(usageInfo, subscriptionInfo, { nowMs = Date.now() } = {}) {
   const tier = subscriptionInfo?.tier;
   const label = tier && tier !== 'unknown' ? SUBSCRIPTION_LABELS[tier] || tier : null;
@@ -429,7 +436,7 @@ export function registerGeminiAppExtension(pi, dependencies = {}) {
         const formatted = formatQuotaDisplay(decoded, subscription);
         ctx.ui?.notify?.(formatted, 'info');
       } catch (err) {
-        ctx.ui?.notify?.(`Failed to fetch Gemini quota: ${err.message}`, 'error');
+        ctx.ui?.notify?.(formatQuotaLookupError(err, '/login gemini-app'), 'error');
       }
     },
   });
