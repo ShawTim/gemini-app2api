@@ -11,6 +11,11 @@ import { resolvePromptToolLimits } from "../prompt-tool-schema.mjs";
 import { Security } from "./security.mjs";
 import { createUpdateChecker } from "./update-check.mjs";
 import { openDirectTurn } from "./native-transport.mjs";
+import {
+  clearRuntimeOutboundUserAgent,
+  resolveOutboundUserAgent,
+  setRuntimeOutboundUserAgent,
+} from "./outbound-proxy.mjs";
 import { runNativeToolTurn } from "./native-search-diagnostic.mjs";
 import { Accounts } from "./accounts.mjs";
 import { AccountPool, DEFAULT_DOWNGRADE_BACKOFF_SCHEDULE_MS } from "./pool.mjs";
@@ -287,8 +292,18 @@ export function createGateway({
   const security = new Security(store, { secureCookies });
   const resumption = new RequestResumption({ maxEntries: Math.min(64, store.settings().maxSessions) });
   const nativeDiagnostic = new NativeDiagnostic(store.directory);
+  const uaOwner = Symbol("gateway-ua");
+  const syncOutboundUserAgent = (ua) => {
+    const trimmed = typeof ua === "string" ? ua.trim() : "";
+    if (trimmed) setRuntimeOutboundUserAgent(trimmed, uaOwner);
+    else clearRuntimeOutboundUserAgent(uaOwner);
+  };
+  if (store.settings().outboundUserAgent) {
+    syncOutboundUserAgent(store.settings().outboundUserAgent);
+  }
   const effectiveSettings = () => ({
     ...store.settings(),
+    effectiveOutboundUserAgent: resolveOutboundUserAgent(),
     queueWaitMs: liveQueueWaitMs(),
     queueMaxPending: liveQueueMaxPending(),
     downgradeBackoffRetries: liveDowngradeBackoffRetries(),
@@ -381,7 +396,7 @@ export function createGateway({
   });
   const handleAdminRoute = createAdminRouteHandler({
     ...sharedCtx, quotaRefreshJobs, checkUpdates, listAllConversations, clearAllConversations,
-    auditEvent, invalidateProviderSessions, effectiveSettings, overview, execute,
+    auditEvent, invalidateProviderSessions, syncOutboundUserAgent, effectiveSettings, overview, execute,
   });
   const handleOpenAiRoute = createOpenAiRouteHandler({
     ...sharedCtx, resumption, allowAutomaticRecovery, assertPromptByteLimit,
@@ -517,6 +532,7 @@ export function createGateway({
     },
     async close() {
       closing = true;
+      clearRuntimeOutboundUserAgent(uaOwner);
       continuationCache.clear();
       admission.close();
       pool.close();
