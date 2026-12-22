@@ -782,11 +782,46 @@ async function loadDiagnostics() {
   finally { S.diagnosticsBusy = false; if (epoch === S.epoch && S.authenticated) hooks.updateContent(); }
 }
 async function copyRedactedBugReport() {
-  if (!S.diagnostics) {
-    const ok = await loadDiagnostics();
-    if (!ok || !S.diagnostics) return;
+  if (!S.authenticated || S.diagnosticsBusy) return;
+  const epoch = S.epoch, routeEpoch = S.routeEpoch, startRoute = S.route;
+  const stale = () => epoch !== S.epoch || routeEpoch !== S.routeEpoch || !S.authenticated || S.route !== startRoute;
+  const restoreCopyFocus = () => {
+    if (!stale() && (!document.activeElement || document.activeElement === document.body)) {
+      $('copy-bug-report')?.focus({ preventScroll: true });
+    }
+  };
+  if (S.diagnostics) {
+    await copy(formatRedactedBugReport(S.diagnostics, S.diagnosticsAt));
+    return;
   }
-  await copy(formatRedactedBugReport(S.diagnostics, S.diagnosticsAt));
+  const loadPromise = loadDiagnostics();
+  if (typeof ClipboardItem === 'function' && navigator.clipboard?.write) {
+    try {
+      const itemPromise = loadPromise.then(ok => {
+        if (!ok || stale() || !S.diagnostics) throw { code: 'DIAGNOSTICS_UNAVAILABLE' };
+        return new Blob([formatRedactedBugReport(S.diagnostics, S.diagnosticsAt)], { type: 'text/plain' });
+      });
+      itemPromise.catch(() => {});
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': itemPromise })]);
+      if (!stale()) toast(t('copied'));
+      restoreCopyFocus();
+      return;
+    } catch {
+      if (stale()) return;
+    }
+  }
+  const ok = await loadPromise;
+  if (!ok || stale() || !S.diagnostics) {
+    restoreCopyFocus();
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(formatRedactedBugReport(S.diagnostics, S.diagnosticsAt));
+    if (!stale()) toast(t('copied'));
+  } catch {
+    if (!stale()) toast(L('Diagnostics loaded; click Copy again to copy to clipboard.', '診斷資料已載入；請再按一次複製到剪貼簿。', '诊断数据已加载；请再按一次复制到剪贴板。'));
+  }
+  restoreCopyFocus();
 }
 
 hooks.bottomDeck = bottomDeck;

@@ -4,6 +4,7 @@ import { L, t } from './i18n.js';
 import {
   $,
   DEMO,
+  createRequestFilters,
   S,
   el,
   icon,
@@ -42,7 +43,7 @@ function isSafeCommitRejectionEntry([reason, count]) {
 }
 
 const REDACT_STRING_RE = /https?:|@|Bearer\s|sk-|gsk_|AIza|ya29\.|1\/\/|GOCSPX-/i;
-const REDACT_KEY_RE = /secret|token|password|email|authorization|cookie|csrf|prompt|message|content|reply|responsebody|raw|log|credential|url|link|code_verifier|handle|accountid|sessionid|previousrequestid/i;
+const REDACT_KEY_RE = /secret|token|password|email|authorization|cookie|csrf|prompt|message|content|reply|responsebody|raw|log|credential|url|link|code_verifier|handle|accountid|sessionid|previousrequestid|^outbounduseragent$|^effectiveoutbounduseragent$/i;
 
 function sanitizeDiagnostics(value, depth = 0) {
   if (depth > 8) return '[omitted]';
@@ -82,7 +83,7 @@ function formatRedactedBugReport(diag, snapshotAt = null) {
     rt.nodeVersion
       ? `- **Runtime**: Node \`${rt.nodeVersion}\` (\`${rt.platform || '?'}/${rt.arch || '?'}\`)${finite(safe.uptimeSeconds) ? ` · uptime ${safe.uptimeSeconds}s` : ''}`
       : null,
-    `- **Accounts**: ${acc.total ?? safe.counts?.accounts ?? '?'} total${acc.routable != null ? ` · ${acc.routable} routable` : acc.ready != null ? ` · ${acc.ready} ready` : ''}${byTier ? ` (${byTier})` : ''}${acc.historyOffCount ? ` · ${acc.historyOffCount} history-off` : ''}`,
+    `- **Accounts**: ${acc.total ?? safe.counts?.accounts ?? '?'} total${acc.routable != null ? ` · ${acc.routable} routable` : acc.ready != null ? ` · ${acc.ready} ready` : ''}${byTier ? ` (${byTier})` : ''}`,
     m.requests != null
       ? `- **Metrics**: ${m.requests} req · ${m.errors ?? 0} errors · P50 ${m.p50Ms ?? 0}ms / P95 ${m.p95Ms ?? 0}ms`
       : null,
@@ -128,7 +129,7 @@ function formatSingleRequestBugReport(r, original = null) {
 
 function requestMetadata(r) {
   const result = {}; // Explicit allowlist: never include messages, URLs, payloads or arbitrary error text.
-  for (const key of ['id', 'at', 'path', 'model', 'accountId', 'status', 'durationMs', 'errorCode', 'toolCalls', 'continued', 'prefixCacheStatus', 'prefixCacheBypassReason', 'prefixCacheCommitRejection', 'cancellationSource', 'providerAttempts']) {
+  for (const key of ['id', 'at', 'path', 'model', 'accountId', 'status', 'durationMs', 'errorCode', 'outputIncomplete', 'toolCalls', 'continued', 'prefixCacheStatus', 'prefixCacheBypassReason', 'prefixCacheCommitRejection', 'cancellationSource', 'providerAttempts']) {
     const value = r[key];
     if (['number', 'boolean'].includes(typeof value) || value === null) result[key] = value;
     else if (typeof value === 'string') {
@@ -145,16 +146,34 @@ function requestMetadata(r) {
   return result;
 }
 
-function matchesStatusFilter(status, filter) {
+function requestOutcome(r) {
+  const code = Number(r?.status);
+  if (Number.isFinite(code) && code >= 400) return 'error';
+  if (r?.outputIncomplete === true || Boolean(r?.errorCode)) return 'incomplete';
+  if (Number.isFinite(code) && code >= 200 && code < 400) return 'success';
+  return 'unknown';
+}
+
+function matchesStatusFilter(r, filter) {
   if (!filter) return true;
-  const code = Number(status);
+  const code = Number(r?.status);
+  const outcome = requestOutcome(r);
+  if (filter === 'errors') return outcome === 'error' || outcome === 'incomplete';
+  if (filter === 'success') return outcome === 'success';
   if (!Number.isFinite(code)) return false;
-  if (filter === 'errors') return code >= 400;
-  if (filter === 'success') return code >= 200 && code < 400;
   if (filter === '429') return code === 429;
   if (filter === '4xx') return code >= 400 && code < 500;
   if (filter === '5xx') return code >= 500 && code < 600;
   return true;
+}
+
+function parseTimestampMs(at) {
+  if (typeof at === 'number' && Number.isFinite(at)) return at;
+  if (typeof at === 'string' && at) {
+    const ms = Date.parse(at);
+    if (Number.isFinite(ms)) return ms;
+  }
+  return -Infinity;
 }
 
 function matchesPrefixCacheFilter(r, filter) {
@@ -165,12 +184,12 @@ function matchesPrefixCacheFilter(r, filter) {
 
 function filteredRequests() {
   const f = S.filters, q = (f.query || '').trim().toLowerCase();
-  const rows = (S.overview?.requests || []).map(requestMetadata).filter(r => {
+  const rows = (S.overview?.requests || []).map((raw, index) => ({ r: requestMetadata(raw), index })).filter(({ r }) => {
     if (q) {
       const hay = `${r.id || ''} ${r.path || ''} ${r.model || ''} ${r.accountId || ''} ${accountName(r.accountId)} ${r.errorCode || ''} ${r.prefixCacheStatus || ''} ${r.prefixCacheBypassReason || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
-    if (!matchesStatusFilter(r.status, f.status)) return false;
+    if (!matchesStatusFilter(r, f.status)) return false;
     if (f.model && r.model !== f.model) return false;
     if (f.account && r.accountId !== f.account) return false;
     if (f.endpoint && r.path !== f.endpoint) return false;
@@ -178,12 +197,12 @@ function filteredRequests() {
     return true;
   });
   if (f.sort === 'slowest') {
-    return rows.sort((a, b) => (finite(b.durationMs) ? b.durationMs : -1) - (finite(a.durationMs) ? a.durationMs : -1));
+    return rows.sort((a, b) => ((finite(b.r.durationMs) ? b.r.durationMs : -1) - (finite(a.r.durationMs) ? a.r.durationMs : -1)) || (a.index - b.index)).map(x => x.r);
   }
   if (f.sort === 'fastest') {
-    return rows.sort((a, b) => (finite(a.durationMs) ? a.durationMs : Infinity) - (finite(b.durationMs) ? b.durationMs : Infinity));
+    return rows.sort((a, b) => ((finite(a.r.durationMs) ? a.r.durationMs : Infinity) - (finite(b.r.durationMs) ? b.r.durationMs : Infinity)) || (a.index - b.index)).map(x => x.r);
   }
-  return rows;
+  return rows.sort((a, b) => (parseTimestampMs(b.r.at) - parseTimestampMs(a.r.at)) || (a.index - b.index)).map(x => x.r);
 }
 
 function prefixCacheBadge(r) {
@@ -208,13 +227,16 @@ function prefixCacheBadge(r) {
 function requestsTable(requests) {
   return table([L('Request / time', '請求／時間'), t('model'), t('account'), t('status'), t('latency'), L('Details', '詳細資料')], requests.map(raw => {
     const r = requestMetadata(raw);
+    const outcome = requestOutcome(r);
+    const statusTone = outcome === 'error' ? 'rose' : outcome === 'incomplete' ? 'amber' : outcome === 'success' ? 'teal' : '';
     const pcBadge = prefixCacheBadge(r);
     return [
       el('div', {}, mono(r.id), el('span', { class: 'subline' }, date(r.at, true))),
       el('div', {}, mono(r.model), el('span', { class: 'subline mono' }, r.path)),
       accountName(r.accountId),
       el('div', {},
-        badge(r.status ?? '—', Number(r.status) >= 400 ? 'rose' : Number(r.status) >= 200 && Number(r.status) < 400 ? 'teal' : ''),
+        badge(r.status ?? '—', statusTone),
+        outcome === 'incomplete' && el('span', { class: 'subline' }, badge(L('Incomplete', '不完整', '不完整'), 'amber')),
         pcBadge && el('span', { class: 'subline' }, pcBadge),
         r.errorCode && el('span', { class: 'subline mono request-error-code' }, r.errorCode)),
       mono(duration(r.durationMs)),
@@ -270,7 +292,7 @@ function repaintRequests(focusId) { const saved = captureFocus(); $('request-res
 
 function clearRequestFilter(key) {
   const ids = { query: 'request-search', status: 'request-status', model: 'request-model', account: 'request-account', endpoint: 'request-endpoint', prefixCache: 'request-prefix-cache', sort: 'request-sort' };
-  const defaults = { query: '', status: '', model: '', account: '', endpoint: '', prefixCache: '', sort: 'newest' };
+  const defaults = createRequestFilters(S.filters?.size || 10);
   for (const name of Object.keys(ids)) {
     if (!key || key === name) {
       S.filters[name] = defaults[name];
@@ -283,7 +305,7 @@ function clearRequestFilter(key) {
 
 function requestSummaryStrip(rows) {
   if (!rows.length) return null;
-  const errors = rows.filter(r => Number(r.status) >= 400).length;
+  const errors = rows.filter(r => { const o = requestOutcome(r); return o === 'error' || o === 'incomplete'; }).length;
   const hits = rows.filter(r => r.continued === true || r.prefixCacheStatus === 'hit').length;
   const durations = rows.map(r => r.durationMs).filter(v => finite(v) && v >= 0).sort((a, b) => a - b);
   const p50 = durations.length ? durations[Math.min(durations.length - 1, Math.floor(durations.length * 0.5))] : null;
@@ -357,9 +379,11 @@ function requestRecovery(r) {
 function inspectRequest(raw) {
   const r = requestMetadata(raw), original = S.overview?.requests?.find(item => item.id === r.id) || r;
   S.lastInspectedRequestId = r.id;
-  const failed = Number(r.status) >= 400, succeeded = Number(r.status) >= 200 && Number(r.status) < 300;
+  const outcome = requestOutcome(r);
+  const failed = outcome === 'error' || outcome === 'incomplete', succeeded = outcome === 'success';
+  const badgeTone = outcome === 'error' ? 'rose' : outcome === 'incomplete' ? 'amber' : succeeded ? 'teal' : '';
   openDialog(L('Request details', '請求詳細資料'), L('Recorded outcome first. Original evidence and safe metadata are available below; unknown causes are not inferred.', '先顯示已記錄結果，下方提供原始證據及安全中繼資料；不會推斷未知原因。'), el('div', { class: 'form-stack' },
-    el('div', { class: 'request-outcome' }, badge(r.status ?? t('unknown'), failed ? 'rose' : succeeded ? 'teal' : ''), mono(r.errorCode || (succeeded ? L('Recorded success', '已記錄成功') : L('No error code supplied', '未提供錯誤碼')))),
+    el('div', { class: 'request-outcome' }, badge(r.status ?? t('unknown'), badgeTone), outcome === 'incomplete' && badge(L('Incomplete', '不完整', '不完整'), 'amber'), mono(r.errorCode || (succeeded ? L('Recorded success', '已記錄成功') : L('No error code supplied', '未提供錯誤碼')))),
     definition([[L('Endpoint', '端點'), mono(r.path)], [t('model'), mono(r.model)], [t('account'), accountName(r.accountId)], [t('time'), date(r.at)], [t('latency'), duration(r.durationMs)]]),
     failed && requestRecovery(r),
     fold('request-metadata-details', L('Safe request metadata', '安全請求中繼資料'), el('pre', { tabindex: '0' }, JSON.stringify(r, null, 2))),

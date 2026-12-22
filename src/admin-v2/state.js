@@ -8,6 +8,8 @@ const pref = key => { try { return localStorage.getItem(key); } catch { return n
 const savePref = (key, value) => { try { localStorage.setItem(key, value); } catch { /* Storage is optional. */ } };
 const savedLang = pref('gemini_lang') || '';
 
+const createRequestFilters = (size = 10) => ({ query: '', status: '', model: '', account: '', endpoint: '', prefixCache: '', sort: 'newest', page: 1, size });
+
 const S = {
   lang: savedLang === 'zh-CN' ? 'zh-CN' : /^(zh|zh-HK)$/.test(savedLang) ? 'zh-HK' : 'en',
   theme: pref('gemini_theme') === 'light' ? 'light' : 'dark',
@@ -15,7 +17,7 @@ const S = {
   demoScenario: 'sample', demoFault: false,
   settings: null, draft: null, diagnostics: null, diagnosticsAt: null, diagnosticsBusy: false, lastLoaded: null, error: '', loading: false,
   route: 'accounts', auto: pref('gemini_quota_auto') !== 'false', timer: null, nextAuto: 0, bulkJob: null, bulkBusy: false, bulkError: '', bulkPoll: null, accountQuery: '', accountStatus: '', accountAttention: false, sessionQuery: '',
-  filters: { query: '', status: '', model: '', account: '', endpoint: '', prefixCache: '', sort: 'newest', page: 1, size: 10 },
+  filters: createRequestFilters(),
   clientModel: '', testModel: '', snippet: 'curl', prompt: '', output: '', testBusy: false, testError: '', testResult: null,
   settingsBusy: false, settingsError: '', settingsSaved: false, loginError: '',
   configCopied: false, lastInspectedRequestId: '', accountNotice: '', loginAcceptTerms: false,
@@ -532,6 +534,7 @@ export {
   pref,
   savePref,
   savedLang,
+  createRequestFilters,
   S,
   GITHUB_REPO_URL,
   GEMINI_ACTIVITY_URL,

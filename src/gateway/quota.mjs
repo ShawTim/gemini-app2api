@@ -169,6 +169,10 @@ export function safeQuota(value) {
 }
 export function quotaFailureCode(error) { return SAFE_ERRORS.has(error?.code) ? error.code : "QUOTA_REFRESH_FAILED"; }
 
+export function formatQuotaAuthRejectedGuidance(loginCommand) {
+  return `Google rejected the quota lookup (QUOTA_AUTH_REJECTED). Google Workspace or managed accounts may not expose consumer quota windows, so chat may still work; if sign-in expired or chat also fails, run \`${loginCommand}\` to sign in again.`;
+}
+
 export function quotaUsageRowRank(row) {
   const label = typeof row?.label === "string"
     ? row.label.normalize("NFKC").trim().toLowerCase().replace(/[\s_-]+/g, " ")

@@ -2,7 +2,6 @@ import { safeNativeEvidence } from './native-evidence.mjs';
 
 const CODE_RE = /^[A-Z0-9_]{1,64}$/;
 const TOKEN_RE = /^[a-zA-Z0-9._-]{1,48}$/;
-const SENSITIVE_VALUE_RE = /https?:|@|Bearer\s|sk-|gsk_|AIza|ya29\.|1\/\/|GOCSPX-/i;
 const SAFE_PREFIX_CACHE_STATUSES = new Set(['hit', 'miss', 'seed', 'bypass', 'fallback', 'disabled']);
 const SAFE_KNOWN_PATHS = new Set([
   '/v1/chat/completions',
@@ -12,8 +11,6 @@ const SAFE_KNOWN_PATHS = new Set([
   '/v1/music/generations',
   '/v1/videos/generations',
   '/mcp',
-  '/admin/api/playground',
-  '/admin/api/accounts/test',
 ]);
 
 function safeCode(value) {
@@ -32,6 +29,14 @@ function safePath(value) {
   return SAFE_KNOWN_PATHS.has(clean) ? clean : '[other endpoint]';
 }
 
+function classifyHost(host) {
+  if (typeof host !== 'string' || !host.trim()) return 'unknown';
+  const normalized = host.trim().toLowerCase();
+  if (normalized === '127.0.0.1' || normalized === '::1' || normalized === 'localhost') return 'loopback';
+  if (normalized === '0.0.0.0' || normalized === '::') return 'wildcard';
+  return 'other';
+}
+
 function sanitizeDiagnosticsNativeEvidence(raw) {
   const safe = safeNativeEvidence(raw);
   if (!safe) return undefined;
@@ -46,14 +51,41 @@ function sanitizePrefixCacheSummary(pc) {
 }
 
 function sanitizeSettingsSummary(settings) {
-  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return settings;
-  const copy = { ...settings };
-  for (const key of ['outboundUserAgent', 'effectiveOutboundUserAgent']) {
-    if (typeof copy[key] === 'string' && SENSITIVE_VALUE_RE.test(copy[key])) {
-      copy[key] = '[redacted]';
-    }
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return {};
+  const out = {};
+  for (const key of [
+    'timeoutMs',
+    'maxConcurrent',
+    'maxRequestImages',
+    'queueWaitMs',
+    'queueMaxPending',
+    'downgradeBackoffRetries',
+    'sessionTtlMs',
+    'maxSessions',
+    'maxBodyBytes',
+    'port',
+  ]) {
+    if (typeof settings[key] === 'number' && Number.isFinite(settings[key])) out[key] = settings[key];
   }
-  return copy;
+  for (const key of [
+    'prefixCacheEnabled',
+    'autoDeleteConversations',
+    'continuation',
+    'allowRemoteImages',
+    'mcpEnabled',
+    'nativeYoutubeEnabled',
+  ]) {
+    if (typeof settings[key] === 'boolean') out[key] = settings[key];
+  }
+  out.hostClass = classifyHost(settings.host);
+  out.outboundUserAgentConfigured = Boolean(
+    typeof settings.outboundUserAgent === 'string' && settings.outboundUserAgent.trim(),
+  );
+  const effectiveUa = typeof settings.effectiveOutboundUserAgent === 'string'
+    ? settings.effectiveOutboundUserAgent.trim()
+    : '';
+  out.effectiveOutboundUserAgentIsDefault = !effectiveUa || effectiveUa === 'node';
+  return out;
 }
 
 function incrementCount(map, key) {
@@ -68,7 +100,6 @@ function summarizeAccounts(accounts) {
   let enabled = 0;
   let disabled = 0;
   let routable = 0;
-  let historyOffCount = 0;
 
   for (const acc of list) {
     if (!acc || typeof acc !== 'object') continue;
@@ -78,8 +109,6 @@ function summarizeAccounts(accounts) {
 
     incrementCount(byStatus, safeToken(acc.status) || 'unknown');
     incrementCount(byTier, safeToken(acc.subscription?.tier) || 'unknown');
-
-    if (acc.history?.enabled === false) historyOffCount += 1;
 
     const qCode = safeCode(acc.quota?.errorCode);
     if (qCode) incrementCount(quotaErrorCodes, qCode);
@@ -93,7 +122,6 @@ function summarizeAccounts(accounts) {
     routable,
     byStatus: { ...byStatus },
     byTier: { ...byTier },
-    historyOffCount,
     ...(Object.keys(quotaErrorsObj).length ? { quotaErrorCodes: quotaErrorsObj } : {}),
   };
 }
@@ -106,7 +134,8 @@ function summarizeRecentErrors(requests, limit = 12) {
     if (!r || typeof r !== 'object') continue;
     const status = typeof r.status === 'number' && Number.isFinite(r.status) ? r.status : null;
     const errorCode = safeCode(r.errorCode);
-    if ((status === null || status < 400) && !errorCode) continue;
+    const incomplete = r.outputIncomplete === true;
+    if ((status === null || status < 400) && !errorCode && !incomplete) continue;
     const item = {
       at: typeof r.at === 'string' || typeof r.at === 'number' ? r.at : null,
       path: safePath(r.path),
@@ -115,6 +144,7 @@ function summarizeRecentErrors(requests, limit = 12) {
       durationMs: typeof r.durationMs === 'number' && Number.isFinite(r.durationMs) ? r.durationMs : null,
       errorCode,
     };
+    if (incomplete) item.outputIncomplete = true;
     if (typeof r.continued === 'boolean') item.continued = r.continued;
     if (typeof r.prefixCacheStatus === 'string' && SAFE_PREFIX_CACHE_STATUSES.has(r.prefixCacheStatus)) {
       item.prefixCacheStatus = r.prefixCacheStatus;
@@ -149,8 +179,10 @@ function summarizeRecentFailovers(failovers, limit = 10) {
 
 /**
  * Builds the strictly redacted, zero-PII diagnostic snapshot returned by
- * GET /admin/api/diagnostics. Never includes account IDs, labels, emails,
- * OAuth tokens, API keys, session IDs, prompts, responses, or URLs.
+ * GET /admin/api/diagnostics. Uses positive typed projections for settings,
+ * account aggregates, recent errors, and failovers; never emits raw User-Agent
+ * strings, bind hostnames/IPs, account IDs/labels/emails, tokens, keys,
+ * session IDs, prompts, responses, or URLs.
  */
 export function buildSanitizedDiagnosticsSnapshot(
   overviewData = {},

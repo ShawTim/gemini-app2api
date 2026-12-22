@@ -182,15 +182,22 @@ async function demoApi(path, method, data) {
       const byTier = {};
       for (const a of demo.accounts) { const tier = a.subscription?.tier || 'unknown'; byTier[tier] = (byTier[tier] || 0) + 1; }
       const { accounts: _pcAccounts, ...pcSummary } = demo.prefixCache || {};
+      const { host: _host, outboundUserAgent, effectiveOutboundUserAgent, ...restSettings } = demo.settings || {};
+      const safeSettings = {
+        ...clone(restSettings),
+        hostClass: 'loopback',
+        outboundUserAgentConfigured: Boolean(typeof outboundUserAgent === 'string' && outboundUserAgent.trim()),
+        effectiveOutboundUserAgentIsDefault: !effectiveOutboundUserAgent || effectiveOutboundUserAgent === 'node',
+      };
       return {
         demo: true, version: demo.version, mode: demo.mode, toolProtocol: demo.toolProtocol, ready: demo.ready, uptimeSeconds: demo.uptimeSeconds,
         runtime: { nodeVersion: 'demo', platform: 'browser', arch: 'synthetic' },
         metrics: clone(demo.metrics), prefixCache: clone(pcSummary), modelTelemetry: clone(demo.modelTelemetry),
         accountCounts: { total: demo.accounts.length, ready: demo.accounts.filter(accountRoutingEligible).length },
-        accountSummary: { total: demo.accounts.length, enabled: demo.accounts.filter(a => a.enabled).length, disabled: demo.accounts.filter(a => !a.enabled).length, routable: demo.accounts.filter(accountRoutingEligible).length, byTier, historyOffCount: 0 },
+        accountSummary: { total: demo.accounts.length, enabled: demo.accounts.filter(a => a.enabled).length, disabled: demo.accounts.filter(a => !a.enabled).length, routable: demo.accounts.filter(accountRoutingEligible).length, byTier },
         recentErrors: demo.requests.filter(r => r.status >= 400).slice(0, 5).map(({ id: _id, accountId: _acc, ...rest }) => clone(rest)),
         recentFailovers: demo.failovers.map(f => ({ at: f.at, reason: f.reason })),
-        settings: clone(demo.settings),
+        settings: safeSettings,
       };
     }
   }

@@ -7,7 +7,7 @@ import { createGeminiStreamHandler, resolvePiPrefixCache, resolvePiStreamThought
 import { FREE_TIER_MODELS, MODEL_SPECS } from '../../src/openai-contract.mjs';
 import { fetchGoogleUsageInfo as defaultFetchGoogleUsageInfo } from '../../src/gateway/quota-transport.mjs';
 import { fetchGoogleHistory as dfltHistoryRead, fetchGoogleSubscription as defaultFetchGoogleSubscription } from '../../src/gateway/subscription-transport.mjs';
-import { decodeUsageInfo as defaultDecodeUsageInfo, sortQuotaUsageRows } from '../../src/gateway/quota.mjs';
+import { decodeUsageInfo as defaultDecodeUsageInfo, formatQuotaAuthRejectedGuidance, sortQuotaUsageRows } from '../../src/gateway/quota.mjs';
 import { decodeSubscription as defaultDecodeSubscription, isModelExcludedForTier } from '../../src/gateway/subscription.mjs';
 import {
   clearAllNativeConversations as defaultClearAllNativeConversations,
@@ -117,7 +117,7 @@ function formatQuotaResetDisplay(rawTimestamp, nowMs = Date.now()) {
 
 export function formatQuotaLookupError(err, loginCommand = '/login gemini-app') {
   if (err?.code === 'QUOTA_AUTH_REJECTED') {
-    return `Google rejected the quota lookup (QUOTA_AUTH_REJECTED). Google Workspace or managed accounts may not expose consumer quota windows, so chat may still work; if sign-in expired or chat also fails, run \`${loginCommand}\` to sign in again.`;
+    return formatQuotaAuthRejectedGuidance(loginCommand);
   }
   return `Failed to fetch Gemini quota: ${err instanceof Error ? err.message : String(err)}`;
 }

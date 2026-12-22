@@ -9,6 +9,7 @@ import { L, t } from './i18n.js';
 import {
   $,
   DEMO,
+  createRequestFilters,
   S,
   GITHUB_REPO_URL,
   updates,
@@ -119,7 +120,7 @@ function expireSession() {
   revealedKeys.clear();
   S.epoch++; S.routeEpoch++; S.authenticated = false; S.csrf = ''; S.overview = null; S.accounts = null; S.keys = null; S.settings = null; S.draft = null; S.diagnostics = null; S.diagnosticsAt = null; S.diagnosticsOpen = false; S.diagnosticsBusy = false; S.prefixCache = null; S.prefixCacheBusy = false; S.prefixCacheError = ''; S.configCopied = false; S.lastInspectedRequestId = ''; S.folds = {}; S.deepLink = {}; S.accountNotice = '';
   S.accountQuery = ''; S.accountStatus = ''; S.accountAttention = false; S.accountCategory = ''; S.accountQuickFilter = ''; S.accountPlan = ''; S.selectedAccountId = ''; S.pendingAccountLookup = ''; S.sessionQuery = '';
-  S.filters = { query: '', status: '', model: '', account: '', endpoint: '', prefixCache: '', sort: 'newest', page: 1, size: S.filters?.size || 10 };
+  S.filters = createRequestFilters(S.filters?.size || 10);
   closeAccountDrawer(false);
   S.loginAcceptTerms = false;
   S.lastLoaded = null; S.error = ''; S.settingsError = ''; S.settingsSaved = false; S.diagnosticsError = ''; S.testError = '';

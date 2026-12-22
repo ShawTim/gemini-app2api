@@ -347,20 +347,30 @@ test("real native transport NATIVE_CREDENTIAL_REQUIRED guard preserves HTTP 503 
     const serialized = JSON.stringify(diagnostics);
     assert.doesNotMatch(serialized, /synthetic-refresh|synthetic-access|acc_1|acct_|@/i);
 
-    // Direct unit check on buildSanitizedDiagnosticsSnapshot redaction & prototype safety
+    // Direct unit check on buildSanitizedDiagnosticsSnapshot positive projection, redaction & prototype safety
     const { buildSanitizedDiagnosticsSnapshot } = await import("../src/gateway/diagnostics-bundle.mjs");
     const snap = buildSanitizedDiagnosticsSnapshot({
       version: "1.20.0",
       accounts: [{ status: "toString", subscription: { tier: "valueOf" }, enabled: true }],
       prefixCache: { enabled: true, hits: 2, accounts: [{ accountId: "acct_secret", entries: 2 }] },
-      settings: { outboundUserAgent: "MyBot/1.0 (+https://private.corp; ops@corp.test)", effectiveOutboundUserAgent: "ya29.secret-token" },
-      requests: [{ at: 1, path: "/v1/responses", model: "gemini-neon", status: 502, durationMs: 50, errorCode: "MODEL_DOWNGRADE_REJECTED", nativeEvidence: { phase: "stream", upstreamHttpStatus: 200, observedMode: 6, downgradeReason: 6, upstreamMessage: "raw secret text" } }],
+      settings: { host: "10.0.0.42", port: 18989, timeoutMs: 90000, outboundUserAgent: "InternalClient/2.0 (tenant=PRIVATE_CANARY)", effectiveOutboundUserAgent: "InternalClient/2.0 (tenant=PRIVATE_CANARY)" },
+      requests: [
+        { at: 2, path: "/admin/api/playground", model: "gemini-neon", status: 200, durationMs: 50, errorCode: "NATIVE_STREAM_RESET", outputIncomplete: true, nativeEvidence: { phase: "stream", upstreamHttpStatus: 200, observedMode: 6, downgradeReason: 6, upstreamMessage: "raw secret text" } },
+      ],
     });
     assert.equal(snap.accountSummary.byStatus.toString, 1);
     assert.equal(snap.accountSummary.byTier.valueOf, 1);
+    assert.equal(snap.accountSummary.historyOffCount, undefined);
     assert.equal(snap.prefixCache.accounts, undefined);
-    assert.equal(snap.settings.outboundUserAgent, "[redacted]");
-    assert.equal(snap.settings.effectiveOutboundUserAgent, "[redacted]");
+    assert.equal(snap.settings.host, undefined);
+    assert.equal(snap.settings.hostClass, "other");
+    assert.equal(snap.settings.outboundUserAgent, undefined);
+    assert.equal(snap.settings.effectiveOutboundUserAgent, undefined);
+    assert.equal(snap.settings.outboundUserAgentConfigured, true);
+    assert.equal(snap.settings.effectiveOutboundUserAgentIsDefault, false);
+    assert.doesNotMatch(JSON.stringify(snap), /PRIVATE_CANARY|10\.0\.0\.42|acct_secret|raw secret text/);
+    assert.equal(snap.recentErrors[0].path, "[other endpoint]");
+    assert.equal(snap.recentErrors[0].outputIncomplete, true);
     assert.equal(snap.recentErrors[0].nativeEvidence.upstreamHttpStatus, 200);
     assert.equal(snap.recentErrors[0].nativeEvidence.observedMode, 6);
     assert.equal(snap.recentErrors[0].nativeEvidence.upstreamMessage, undefined);

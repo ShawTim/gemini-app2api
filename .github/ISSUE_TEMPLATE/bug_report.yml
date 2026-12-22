@@ -84,7 +84,6 @@ body:
       label: Redacted diagnostics / output
       description: |
         Paste the output of **Admin Console → Settings → Advanced → Copy Redacted Bug Report** (recommended), or relevant redacted log lines / response bodies with credentials and account identifiers removed.
-      render: markdown
   - type: checkboxes
     id: safe
     attributes:
