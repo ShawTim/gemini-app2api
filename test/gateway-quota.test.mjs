@@ -195,3 +195,24 @@ test("legacy GxuPool semantics require official provider and bounded source-path
   assert.equal(passiveBudget.providerPercent, 65);
   assert.equal(passiveBudget.percentMeaning, undefined);
 });
+
+test("QUOTA_AUTH_REJECTED explains Workspace / managed account limitation without implying broken chat (#63)", async () => {
+  const { errorPayload } = await import("../src/gateway/http-utils.mjs");
+  const { formatFriendlyMcpError } = await import("../extensions/mcp/tools-definitions.js");
+  const fs = await import("node:fs");
+
+  const gw = errorPayload(Object.assign(new Error("rejected"), { code: "QUOTA_AUTH_REJECTED", status: 502 }));
+  assert.equal(gw.error.code, "QUOTA_AUTH_REJECTED");
+  assert.match(gw.error.message, /Workspace/i);
+  assert.match(gw.error.message, /chat is unaffected/i);
+
+  const mcp = formatFriendlyMcpError({ code: "QUOTA_AUTH_REJECTED" }, "npx mcp-gemini-app login");
+  assert.match(mcp, /QUOTA_AUTH_REJECTED/);
+  assert.match(mcp, /Workspace/i);
+  assert.match(mcp, /chat is unaffected/i);
+
+  const adminState = fs.readFileSync(new URL("../src/admin-v2/state.js", import.meta.url), "utf8");
+  const adminAccounts = fs.readFileSync(new URL("../src/admin-v2/accounts.js", import.meta.url), "utf8");
+  assert.match(adminState, /QUOTA_AUTH_REJECTED:/);
+  assert.match(adminAccounts, /workspaceQuotaUnavailable/);
+});
