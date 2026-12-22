@@ -470,6 +470,7 @@ export const ACCOUNT_APP_MAIN_JS = `  function render() {
       restoreFocusDescriptor(pendingDesc);
     }
     reportSize();
+    scheduleCountdownTick();
   }
 
   // Register host message listener BEFORE sending ui/initialize so no notification is missed.

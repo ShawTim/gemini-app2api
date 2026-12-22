@@ -101,7 +101,11 @@ function applyBulkJob(job) {
       for (const list of [S.accounts, S.overview?.accounts]) { const account = list?.find(a => a.id === result.accountId); if (account) account.quota = result.quota; }
       quotaRefreshErrors.delete(result.accountId);
     } else if (result.status === 'failed') {
-      quotaRefreshErrors.set(result.accountId, L('Could not get newer data.', '未能取得較新資料。'));
+      const code = typeof result.reason === 'string' && /^[A-Z0-9_]{1,64}$/.test(result.reason) ? result.reason : '';
+      quotaRefreshErrors.set(result.accountId, {
+        code,
+        message: code ? safeError({ code }) : L('Could not get newer data.', '未能取得較新資料。'),
+      });
     }
     if (['updated', 'missing', 'failed', 'skipped'].includes(result.status)) terminalCount++;
   }
@@ -243,14 +247,14 @@ function accountQuotaView(a) {
   const throttled = quotaErr?.code === 'QUOTA_REFRESH_THROTTLED';
   const failed = q.status === 'error' || (Boolean(quotaErr) && !throttled);
   const effectiveQuotaErrorCode = quotaErr?.code || q.errorCode || '';
-  const workspaceQuotaUnavailable = failed && !hasData && effectiveQuotaErrorCode === 'QUOTA_AUTH_REJECTED' && a.status === 'ready' && a.subscription?.status === 'ok';
+  const quotaLookupRejectedWithoutData = failed && !hasData && effectiveQuotaErrorCode === 'QUOTA_AUTH_REJECTED' && a.status === 'ready' && a.subscription?.status === 'ok';
   const observedAt = r => r.observedAt || r.updatedAt || q.usageUpdatedAt || q.updatedAt;
   const commonObservation = rows.length > 0 && rows.every(r => observedAt(r) === observedAt(rows[0]));
   const feedback = pending
     ? L('Updating usage…', '正在更新用量…')
     : throttled ? quotaErr.message
-    : workspaceQuotaUnavailable
-      ? L('Quota windows are unavailable for this account (GetUsageInfo rejected). Google Workspace or managed accounts may not expose consumer quota windows — normal chat is unaffected. (QUOTA_AUTH_REJECTED)', '此帳戶無法讀取配額視窗（GetUsageInfo 被拒）。Google Workspace 或受管帳戶可能不支援消費版配額視窗，不影響正常對話。（QUOTA_AUTH_REJECTED）', '此账号无法读取配额窗口（GetUsageInfo 被拒）。Google Workspace 或托管账号可能不支持消费版配额窗口，不影响正常对话。（QUOTA_AUTH_REJECTED）')
+    : quotaLookupRejectedWithoutData
+      ? L('Google rejected the quota lookup (GetUsageInfo). Google Workspace or managed accounts may not expose consumer quota windows, so chat may still work; if sign-in expired or chat also fails, reconnect this account. (QUOTA_AUTH_REJECTED)', 'Google 拒絕了配額查詢（GetUsageInfo）。Google Workspace 或受管帳戶可能不支援消費版配額視窗，對話仍可能正常；若登入已過期或對話亦失敗，請重新連接此帳戶。（QUOTA_AUTH_REJECTED）', 'Google 拒绝了配额查询（GetUsageInfo）。Google Workspace 或托管账号可能不支持消费版配额窗口，对话仍可能正常；若登录已过期或对话也失败，请重新连接此账号。（QUOTA_AUTH_REJECTED）')
     : failed ? L('Update failed. ', '更新失敗。') + (hasData ? L('Showing previous values. ', '顯示上次數字。') : L('No usage data yet. ', '尚未取得用量。')) + (quotaErr?.message || q.errorCode || 'QUOTA_ERROR')
     : q.status === 'missing' ? hasData ? L('No new values returned. Showing previous values.', '未取得新數字，顯示上次數字。') : L('No usage data returned.', '未取得用量資料。')
     : hasData ? '' : L('No usage data yet.', '尚未取得用量。');

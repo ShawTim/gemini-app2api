@@ -101,6 +101,7 @@ function formatQuotaResetDisplay(rawTimestamp, nowMs = Date.now()) {
     localText = raw;
   }
   const diffMs = ms - nowMs;
+  if (diffMs <= 0) return ` (reset time passed, ${localText})`;
   if (diffMs < 60_000) return ` (resetting soon, ${localText})`;
   const totalMins = Math.ceil(diffMs / 60_000);
   const d = Math.floor(totalMins / 1440);

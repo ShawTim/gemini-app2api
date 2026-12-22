@@ -670,14 +670,10 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
     return t('quotaInMins', { m });
   }
 
-  function formatQuotaResetNode(rawReset) {
-    const raw = typeof rawReset === 'string' ? rawReset.trim() : '';
-    if (!raw) return null;
+  function formatQuotaResetLabel(raw) {
     const isIso = /^\\d{4}-\\d{2}-\\d{2}T/.test(raw);
     const ms = isIso ? Date.parse(raw) : Number.NaN;
-    if (!Number.isFinite(ms)) {
-      return t('quotaResets', { reset: raw });
-    }
+    if (!Number.isFinite(ms)) return null;
     let localText = raw;
     try {
       const fmtOpts = { dateStyle: 'medium', timeStyle: 'short' };
@@ -686,11 +682,25 @@ export const ACCOUNT_APP_VIEWS_CARDS_JS = `  function renderConnectionModeBar(di
     } catch {
       localText = raw;
     }
-    const countdown = formatQuotaCountdown(ms - Date.now());
-    const label = countdown
+    const diffMs = ms - Date.now();
+    if (diffMs <= 0) {
+      return { text: t('quotaResetPassedAt', { local: localText }), future: false };
+    }
+    const countdown = formatQuotaCountdown(diffMs);
+    const text = countdown
       ? t('quotaResetsWithCountdown', { countdown, local: localText })
       : t('quotaResetSoonAt', { local: localText });
-    return el('time', { datetime: raw, title: raw, 'data-role': 'quota-reset-time' }, label);
+    return { text, future: true };
+  }
+
+  function formatQuotaResetNode(rawReset) {
+    const raw = typeof rawReset === 'string' ? rawReset.trim() : '';
+    if (!raw) return null;
+    const formatted = formatQuotaResetLabel(raw);
+    if (!formatted) {
+      return t('quotaResets', { reset: raw });
+    }
+    return el('time', { datetime: raw, title: raw, 'data-role': 'quota-reset-time' }, formatted.text);
   }
 
   function renderQuotaRow(row) {

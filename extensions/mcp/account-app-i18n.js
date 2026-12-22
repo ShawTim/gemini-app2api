@@ -393,10 +393,10 @@ export const ACCOUNT_APP_I18N = Object.freeze({
     'zh-HK': '{countdown}重置（{local}）',
     'zh-CN': '{countdown}重置（{local}）',
   }),
-  quotaResetSoon: Object.freeze({
-    en: 'resetting soon',
-    'zh-HK': '即將重置',
-    'zh-CN': '即将重置',
+  quotaResetPassedAt: Object.freeze({
+    en: 'reset time passed ({local})',
+    'zh-HK': '重置時間已過（{local}）',
+    'zh-CN': '重置时间已过（{local}）',
   }),
   quotaResetSoonAt: Object.freeze({
     en: 'resetting soon ({local})',
