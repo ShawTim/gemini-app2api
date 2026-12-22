@@ -15,6 +15,7 @@ export function renderAccountAppRuntimeScript({ serializedI18n, avatarDataUri })
   };
   let hostLocale = 'en';
   let manualLocale = null;
+  let hostTimeZone = null;
 
   function resolveLocale(rawLocale) {
     if (typeof rawLocale !== 'string') return 'en';
@@ -313,6 +314,22 @@ export function renderAccountAppRuntimeScript({ serializedI18n, avatarDataUri })
           syncDocumentLang();
           render();
         }
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(ctx, 'timeZone')) {
+      const rawTz = typeof ctx.timeZone === 'string' ? ctx.timeZone.trim() : '';
+      let nextTz = null;
+      if (rawTz) {
+        try {
+          new Intl.DateTimeFormat('en', { timeZone: rawTz });
+          nextTz = rawTz;
+        } catch {
+          nextTz = null;
+        }
+      }
+      if (nextTz !== hostTimeZone) {
+        hostTimeZone = nextTz;
+        render();
       }
     }
   }
