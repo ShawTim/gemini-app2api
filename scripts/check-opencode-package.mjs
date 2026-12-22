@@ -48,6 +48,7 @@ export async function verifyOpenCodePackageStaging({ baseRoot = defaultRepoRoot 
     });
     assert.deepEqual(pkg.magpie, sourceMeta.magpie, 'unpacked magpie manifest must match extensions/opencode/package.json');
     assert.deepEqual(pkg.keywords, sourceMeta.keywords, 'unpacked keywords must match extensions/opencode/package.json');
+    assert.deepEqual(pkg.repository, sourceMeta.repository, 'unpacked repository must match extensions/opencode/package.json');
     assert.equal(typeof pkg.magpie?.name, 'string');
     assert.ok(pkg.magpie.name.trim().length > 0 && Buffer.byteLength(pkg.magpie.name, 'utf8') <= 80);
     assert.match(pkg.magpie?.icon || '', /^https:\/\//);

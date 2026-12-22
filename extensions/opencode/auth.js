@@ -171,8 +171,6 @@ export function createOpenCodeAuthHook({
   // Shared single-flight refresh registry keyed by refresh token identity so concurrent
   // loader() and usage() refreshes never race on refresh token rotation or cross-account write-back.
   const inflightRefreshes = new Map();
-  // Single-flight cold-start tier probe registry for context-scoped provider.models(provider, { auth }).
-  const inflightModelTierProbes = new Map();
 
   // Hashed credential identities that already displayed the History privacy notice in this
   // plugin instance (bytes only, never raw tokens, never logged or persisted to disk).
@@ -267,25 +265,31 @@ export function createOpenCodeAuthHook({
             access: refreshed.accessToken,
             expires: computeExpiresAtMs(refreshed.expiresInSeconds ?? current.expiresInSeconds),
           };
-          if (nextCred.refresh !== expectedRefresh) {
-            accountState.rekeyRuntime(
-              accountKeyFromRefresh(expectedRefresh),
-              accountKeyFromRefresh(nextCred.refresh),
-            );
-          }
+          let persisted = false;
           try {
-            await client?.auth?.set?.({
-              path: { id: PROVIDER_ID },
-              body: {
-                ...current,
-                type: 'oauth',
-                refresh: nextCred.refresh,
-                access: nextCred.access,
-                expires: nextCred.expires,
-              },
-            });
+            if (typeof client?.auth?.set === 'function') {
+              await client.auth.set({
+                path: { id: PROVIDER_ID },
+                body: {
+                  ...current,
+                  type: 'oauth',
+                  refresh: nextCred.refresh,
+                  access: nextCred.access,
+                  expires: nextCred.expires,
+                },
+              });
+              persisted = true;
+            }
           } catch {
             // Non-fatal: keep refreshed access token in memory even if client persistence fails.
+          }
+          // Migrate runtime mapping and record verified rotation lineage ONLY after persistence
+          // succeeds so failed auth.set() never desynchronizes the registry from the auth store.
+          if (persisted && nextCred.refresh !== expectedRefresh) {
+            const prevKey = accountKeyFromRefresh(expectedRefresh);
+            const nextKey = accountKeyFromRefresh(nextCred.refresh);
+            accountState.rekeyRuntime(prevKey, nextKey);
+            accountState.recordVerifiedRotation(prevKey, nextKey);
           }
           return { cred: nextCred, tier };
         } finally {
@@ -440,26 +444,27 @@ export function createOpenCodeAuthHook({
       parseOpenCodeTimeoutMs(provider?.options?.timeoutMs) ??
       parseOpenCodeTimeoutMs(timeoutMs) ??
       resolveOpenCodeTimeoutMs(env);
-    const runtime = accountState.getOrCreateRuntime(accountKeyFromRefresh(initial.refresh));
-    const autoCleanup = runtime.autoCleanup;
-    const continuationCache = effectivePrefixCache ? runtime.ensureContinuationCache() : null;
 
-    // Track in-memory credential and tier per-loader while sharing the account-scoped runtime
-    // (continuationCache, blobCache, autoCleanup, accountEpoch) across same-account OAuth refreshes.
+    // Track in-memory credential and current immutable account runtime binding per loader.
+    // A runtime is NEVER repurposed for another account: switching accounts revokes the old
+    // runtime and binds a distinct runtime for the new account; verified same-account rotations
+    // inherit the migrated runtime without losing prefix cache or autoCleanup.
     let liveCred = {
       refresh: initial.refresh,
       access: initial.access || '',
       expires: Number.isFinite(initial.expires) ? initial.expires : 0,
     };
-    const initialCachedTier = accountState.getCachedTier(accountKeyFromRefresh(initial.refresh));
-    let tierState = initialCachedTier
-      ? { identity: initial.refresh, tier: initialCachedTier }
-      : { identity: null, tier: 'unknown' };
-    const bumpAccountEpoch = () => {
-      runtime.bumpEpoch();
+    let activeRuntime = accountState.getOrCreateRuntime(accountKeyFromRefresh(initial.refresh));
+    if (effectivePrefixCache) activeRuntime.ensureContinuationCache();
+    let loaderEpoch = 0;
+
+    const revokeActiveRuntime = (refreshIdentity) => {
+      loaderEpoch++;
+      const rt = activeRuntime;
+      activeRuntime = null;
+      const key = accountKeyFromRefresh(refreshIdentity);
+      accountState.evictRuntime(key, rt);
     };
-    let inflightTierProbe = null;
-    let inflightTierProbeIdentity = null;
 
     const verifyIdentityMatches = async (expectedRefresh) => {
       try {
@@ -468,47 +473,27 @@ export function createOpenCodeAuthHook({
         if (err?.code === 'OAUTH_LOGGED_OUT') {
           const prevRefresh = liveCred?.refresh || expectedRefresh;
           liveCred = null;
-          tierState = { identity: null, tier: 'unknown' };
-          bumpAccountEpoch();
-          if (prevRefresh) accountState.evictRuntime(accountKeyFromRefresh(prevRefresh));
+          revokeActiveRuntime(prevRefresh);
         }
         throw err;
       }
     };
 
     const resolveTierForIdentity = async (accessToken, identity, { signal } = {}) => {
-      if (tierState.identity === identity && tierState.tier !== 'unknown') return tierState.tier;
       const identityKey = accountKeyFromRefresh(identity);
       const cachedTier = accountState.getCachedTier(identityKey);
-      if (cachedTier) {
-        tierState = { identity, tier: cachedTier };
-        return cachedTier;
-      }
+      if (cachedTier) return cachedTier;
       if (signal?.aborted) {
         await awaitWithSignal(Promise.resolve(), signal);
       }
-      if (!inflightTierProbe || inflightTierProbeIdentity !== identity) {
-        const probePromise = (async () => {
-          try {
-            const tier = await detectSubscriptionTier(accessToken);
-            await verifyIdentityMatches(identity);
-            if (tier !== 'unknown') {
-              tierState = { identity, tier };
-              accountState.setAccountTier(identityKey, tier);
-            }
-            return tier;
-          } finally {
-            if (inflightTierProbe === probePromise) {
-              inflightTierProbe = null;
-              inflightTierProbeIdentity = null;
-            }
-          }
-        })();
-        probePromise.catch(() => {});
-        inflightTierProbe = probePromise;
-        inflightTierProbeIdentity = identity;
-      }
-      const tier = await awaitWithSignal(inflightTierProbe, signal);
+      // Share plugin-scoped single-flight probe with provider.models() and other loaders
+      // for the same account; verify identity afterwards so mid-probe switches fail closed.
+      const probePromise = accountState.probeTierSingleFlight(
+        identityKey,
+        () => detectSubscriptionTier(accessToken),
+        { updateLegacy: true },
+      );
+      const tier = await awaitWithSignal(probePromise, signal);
       await verifyIdentityMatches(identity);
       return tier;
     };
@@ -518,48 +503,70 @@ export function createOpenCodeAuthHook({
       if (!latest || latest.type !== 'oauth' || typeof latest.refresh !== 'string' || !latest.refresh) {
         const prevRefresh = liveCred?.refresh || null;
         liveCred = null;
-        tierState = { identity: null, tier: 'unknown' };
         if (prevRefresh) accountState.clearAccountTier(accountKeyFromRefresh(prevRefresh));
         accountState.clearLegacyTierIfMatches(null);
-        bumpAccountEpoch();
-        if (prevRefresh) accountState.evictRuntime(accountKeyFromRefresh(prevRefresh));
+        revokeActiveRuntime(prevRefresh);
         throw Object.assign(new Error('Google Gemini OAuth session is signed out. Run /connect to sign in again.'), {
           code: 'OAUTH_LOGGED_OUT',
           status: 401,
         });
       }
 
-      // Account switch detected: replace in-memory state immediately and bump accountEpoch.
+      const latestKey = accountKeyFromRefresh(latest.refresh);
+      const prevRefresh = liveCred?.refresh || null;
+      const prevKey = accountKeyFromRefresh(prevRefresh);
+
       if (!liveCred || latest.refresh !== liveCred.refresh) {
-        const prevRefresh = liveCred?.refresh || null;
-        if (prevRefresh) {
-          accountState.clearLegacyTierIfMatches(accountKeyFromRefresh(prevRefresh));
+        if (prevKey && accountState.isVerifiedRotation(prevKey, latestKey)) {
+          // Verified same-account refresh rotation (e.g. completed by usage() or another loader):
+          // update credentials and bind to the migrated runtime without wiping cache.
+          liveCred = {
+            refresh: latest.refresh,
+            access: latest.access || '',
+            expires: Number.isFinite(latest.expires) ? latest.expires : 0,
+          };
+          if (!activeRuntime || !activeRuntime.isActive() || activeRuntime.accountKey !== latestKey) {
+            activeRuntime = accountState.getOrCreateRuntime(latestKey);
+          }
+          if (effectivePrefixCache) activeRuntime.ensureContinuationCache();
+        } else {
+          // Genuine account switch (or re-login after logout): revoke old runtime and bind a
+          // distinct runtime for the new account so two accounts never share one runtime object.
+          if (prevKey) {
+            accountState.clearLegacyTierIfMatches(prevKey);
+          }
+          revokeActiveRuntime(prevRefresh);
+          liveCred = {
+            refresh: latest.refresh,
+            access: latest.access || '',
+            expires: Number.isFinite(latest.expires) ? latest.expires : 0,
+          };
+          activeRuntime = accountState.getOrCreateRuntime(latestKey);
+          if (effectivePrefixCache) activeRuntime.ensureContinuationCache();
         }
-        liveCred = {
-          refresh: latest.refresh,
-          access: latest.access || '',
-          expires: Number.isFinite(latest.expires) ? latest.expires : 0,
-        };
-        const switchedCachedTier = accountState.getCachedTier(accountKeyFromRefresh(latest.refresh));
-        tierState = switchedCachedTier
-          ? { identity: latest.refresh, tier: switchedCachedTier }
-          : { identity: null, tier: 'unknown' };
-        bumpAccountEpoch();
-        if (prevRefresh) accountState.evictRuntime(accountKeyFromRefresh(prevRefresh));
-      } else if (latest.access && Number.isFinite(latest.expires) && latest.expires > liveCred.expires) {
-        liveCred = {
-          refresh: latest.refresh,
-          access: latest.access,
-          expires: latest.expires,
-        };
+      } else {
+        if (latest.access && Number.isFinite(latest.expires) && latest.expires > liveCred.expires) {
+          liveCred = {
+            refresh: latest.refresh,
+            access: latest.access,
+            expires: latest.expires,
+          };
+        }
+        // If our previously held runtime was revoked (e.g. LRU eviction or peer logout/switch),
+        // re-acquire a fresh active runtime for this account before dispatching a new turn.
+        if (!activeRuntime || !activeRuntime.isActive()) {
+          activeRuntime = accountState.getOrCreateRuntime(latestKey);
+          if (effectivePrefixCache) activeRuntime.ensureContinuationCache();
+        }
       }
 
-      const activeEpoch = runtime.accountEpoch;
+      const pinnedRuntime = activeRuntime;
+      const activeEpoch = loaderEpoch;
       if (!forceRefresh && liveCred.access && liveCred.expires > now() + 60_000) {
         const currentIdentity = liveCred.refresh;
         const currentAccess = liveCred.access;
         const subscriptionTier = await resolveTierForIdentity(currentAccess, currentIdentity, { signal });
-        return { accessToken: currentAccess, subscriptionTier, accountEpoch: activeEpoch };
+        return { accessToken: currentAccess, subscriptionTier, accountEpoch: activeEpoch, runtime: pinnedRuntime };
       }
 
       const startRefreshIdentity = liveCred.refresh;
@@ -570,14 +577,16 @@ export function createOpenCodeAuthHook({
           signal,
         });
         liveCred = nextCred;
-        tierState = tier !== 'unknown' ? { identity: nextCred.refresh, tier } : { identity: null, tier: 'unknown' };
-        return { accessToken: nextCred.access, subscriptionTier: tier, accountEpoch: activeEpoch };
+        const nextKey = accountKeyFromRefresh(nextCred.refresh);
+        if (!activeRuntime || !activeRuntime.isActive()) {
+          activeRuntime = accountState.getOrCreateRuntime(nextKey);
+          if (effectivePrefixCache) activeRuntime.ensureContinuationCache();
+        }
+        return { accessToken: nextCred.access, subscriptionTier: tier, accountEpoch: activeEpoch, runtime: activeRuntime };
       } catch (err) {
         if (err?.code === 'OAUTH_LOGGED_OUT') {
           liveCred = null;
-          tierState = { identity: null, tier: 'unknown' };
-          bumpAccountEpoch();
-          accountState.evictRuntime(accountKeyFromRefresh(startRefreshIdentity));
+          revokeActiveRuntime(startRefreshIdentity);
         }
         throw err;
       }
@@ -588,16 +597,14 @@ export function createOpenCodeAuthHook({
       apiKey: 'gemini-app-oauth',
       fetch: createOpenCodeFetch({
         resolveAccessToken,
-        getSubscriptionTier: () => tierState.tier,
-        getAccountEpoch: () => runtime.accountEpoch,
+        getSubscriptionTier: () => accountState.getCachedTier(accountKeyFromRefresh(liveCred?.refresh)) || 'unknown',
+        getAccountEpoch: () => loaderEpoch,
+        getActiveRuntime: () => activeRuntime,
         ...(openTurn ? { openTurn } : {}),
         ...(uploadImages ? { uploadImages } : {}),
         streamThoughts: effectiveStreamThoughts,
         prefixCache: effectivePrefixCache,
         timeoutMs: effectiveTimeoutMs,
-        ...(continuationCache ? { continuationCache } : {}),
-        blobCache: runtime.blobCache,
-        autoCleanup,
         ...(autoDeleteConversations !== undefined ? { autoDeleteConversations } : {}),
         ...(deleteConversation !== undefined ? { deleteConversation } : {}),
         env,
@@ -823,25 +830,11 @@ export function createOpenCodeAuthHook({
     const expires = Number.isFinite(auth.expires) ? auth.expires : 0;
     if (!accessToken || (expires > 0 && expires <= now())) return 'unknown';
 
-    let probePromise = inflightModelTierProbes.get(key);
-    if (!probePromise) {
-      const createdProbe = (async () => {
-        try {
-          const tier = await detectSubscriptionTier(accessToken);
-          if (tier !== 'unknown') {
-            accountState.setAccountTier(key, tier, { updateLegacy: false });
-          }
-          return tier;
-        } finally {
-          if (inflightModelTierProbes.get(key) === createdProbe) {
-            inflightModelTierProbes.delete(key);
-          }
-        }
-      })();
-      createdProbe.catch(() => {});
-      inflightModelTierProbes.set(key, createdProbe);
-      probePromise = createdProbe;
-    }
+    const probePromise = accountState.probeTierSingleFlight(
+      key,
+      () => detectSubscriptionTier(accessToken),
+      { updateLegacy: false },
+    );
 
     return await awaitWithSignal(probePromise, signal);
   }

@@ -5,6 +5,8 @@ import { createOpenCodeAutoCleanup } from './fetch-cleanup.js';
 export const MAX_ACCOUNT_TIER_ENTRIES = 64;
 export const ACCOUNT_TIER_TTL_MS = 10 * 60 * 1000;
 export const MAX_ACCOUNT_RUNTIMES = 32;
+export const MAX_VERIFIED_ROTATIONS = 64;
+export const VERIFIED_ROTATION_TTL_MS = 10 * 60 * 1000;
 
 export function hashAccountIdentity(prefix, value) {
   if (typeof value !== 'string' || !value) return null;
@@ -47,12 +49,20 @@ export function createAccountStateRegistry({
   tierTtlMs = ACCOUNT_TIER_TTL_MS,
   maxTierEntries = MAX_ACCOUNT_TIER_ENTRIES,
   maxRuntimes = MAX_ACCOUNT_RUNTIMES,
+  rotationTtlMs = VERIFIED_ROTATION_TTL_MS,
+  maxRotations = MAX_VERIFIED_ROTATIONS,
 } = {}) {
   const tierCache = new Map();
   // Legacy fallback ONLY for no-context callers (older OpenCode calling provider.models(provider)
   // without passing { auth }). Never read when context supplies an auth property.
   let legacyFallbackTier = { key: null, tier: 'unknown', updatedAt: 0 };
   const runtimes = new Map();
+  // Bounded verified same-account refresh-token rotation lineage (oldKey -> { nextKey, recordedAt })
+  // so existing loaders observing a persisted refresh rotation preserve the migrated runtime.
+  const verifiedRotations = new Map();
+  // Plugin-scoped single-flight tier probe registry shared across loader() and provider.models().
+  const inflightTierProbes = new Map();
+  let nextRuntimeSeq = 0;
 
   function getCachedTier(key) {
     if (!key) return null;
@@ -99,52 +109,112 @@ export function createAccountStateRegistry({
     return legacyFallbackTier.tier;
   }
 
+  function probeTierSingleFlight(key, probeFn, { updateLegacy = false } = {}) {
+    if (!key) return probeFn();
+    let pending = inflightTierProbes.get(key);
+    if (!pending) {
+      const created = (async () => {
+        try {
+          const tier = await probeFn();
+          if (typeof tier === 'string' && tier && tier !== 'unknown') {
+            setAccountTier(key, tier, { updateLegacy });
+          }
+          return tier;
+        } finally {
+          if (inflightTierProbes.get(key) === created) {
+            inflightTierProbes.delete(key);
+          }
+        }
+      })();
+      created.catch(() => {});
+      inflightTierProbes.set(key, created);
+      pending = created;
+    }
+    return pending;
+  }
+
+  function recordVerifiedRotation(oldKey, newKey) {
+    if (!oldKey || !newKey || oldKey === newKey) return;
+    touchLru(verifiedRotations, oldKey, { nextKey: newKey, recordedAt: now() }, maxRotations);
+  }
+
+  function isVerifiedRotation(oldKey, targetKey) {
+    if (!oldKey || !targetKey || oldKey === targetKey) return false;
+    let cursor = oldKey;
+    const visited = new Set([cursor]);
+    for (let hop = 0; hop < 4; hop++) {
+      const entry = verifiedRotations.get(cursor);
+      if (!entry) return false;
+      if (now() - entry.recordedAt >= rotationTtlMs) {
+        verifiedRotations.delete(cursor);
+        return false;
+      }
+      if (entry.nextKey === targetKey) return true;
+      if (visited.has(entry.nextKey)) return false;
+      visited.add(entry.nextKey);
+      cursor = entry.nextKey;
+    }
+    return false;
+  }
+
+  function clearRotationsForKey(key) {
+    if (!key) return;
+    verifiedRotations.delete(key);
+    for (const [k, entry] of verifiedRotations.entries()) {
+      if (entry.nextKey === key) verifiedRotations.delete(k);
+    }
+  }
+
   function createRuntime(accountKey) {
+    const id = `rt${++nextRuntimeSeq}_${String(accountKey || 'ephemeral').slice(-10)}`;
     let continuationCache = null;
+    let revoked = false;
     const cleanup = createOpenCodeAutoCleanup({
       env,
       ...(autoDeleteConversations !== undefined ? { autoDeleteConversations } : {}),
       ...(openTurn ? { openTurn } : {}),
       ...(deleteConversation !== undefined ? { deleteConversation } : {}),
-      getContinuationCache: () => continuationCache,
+      getContinuationCache: () => (revoked ? null : continuationCache),
     });
-    const blobCache = createImageBlobCache();
-    return {
+    const blobCache = createImageBlobCache({ now });
+    const runtime = {
+      id,
       accountKey,
-      accountEpoch: 0,
       autoCleanup: cleanup.autoCleanup,
       blobCache,
+      isActive() {
+        return !revoked;
+      },
       get continuationCache() {
-        return continuationCache;
+        return revoked ? null : continuationCache;
       },
       ensureContinuationCache() {
+        if (revoked) return null;
         if (!continuationCache) {
           continuationCache = cleanup.createContinuationCache();
         }
         return continuationCache;
       },
       clearPrefixCache: cleanup.clearPrefixCache,
-      bumpEpoch() {
-        const prev = this.accountEpoch;
-        this.accountEpoch++;
-        continuationCache?.evictByOwner(`oc:${prev}`);
-        cleanup.autoCleanup.removeAccount(`oc:${prev}`);
-      },
       dispose() {
-        continuationCache?.clear();
+        if (revoked) return;
+        revoked = true;
         cleanup.clearPrefixCache();
+        blobCache.clear();
       },
     };
+    return runtime;
   }
 
   function getOrCreateRuntime(key) {
     if (!key) return createRuntime('ephemeral');
     const existing = runtimes.get(key);
-    if (existing) {
+    if (existing && existing.isActive()) {
       runtimes.delete(key);
       runtimes.set(key, existing);
       return existing;
     }
+    if (existing) runtimes.delete(key);
     const created = createRuntime(key);
     touchLru(runtimes, key, created, maxRuntimes, (evicted) => {
       try { evicted?.dispose?.(); } catch {}
@@ -155,7 +225,7 @@ export function createAccountStateRegistry({
   function rekeyRuntime(oldKey, newKey) {
     if (!oldKey || !newKey || oldKey === newKey) return;
     const existing = runtimes.get(oldKey);
-    if (!existing) return;
+    if (!existing || !existing.isActive()) return;
     runtimes.delete(oldKey);
     existing.accountKey = newKey;
     const displaced = runtimes.get(newKey);
@@ -167,12 +237,24 @@ export function createAccountStateRegistry({
     });
   }
 
-  function evictRuntime(key) {
+  function evictRuntime(key, expectedRuntime = null) {
+    if (expectedRuntime && !key) {
+      try { expectedRuntime.dispose(); } catch {}
+      return;
+    }
     if (!key) return;
+    clearRotationsForKey(key);
     const existing = runtimes.get(key);
-    if (!existing) return;
-    runtimes.delete(key);
-    try { existing.dispose(); } catch {}
+    if (expectedRuntime && existing !== expectedRuntime) {
+      try { expectedRuntime.dispose(); } catch {}
+      return;
+    }
+    if (existing) {
+      runtimes.delete(key);
+      try { existing.dispose(); } catch {}
+    } else if (expectedRuntime) {
+      try { expectedRuntime.dispose(); } catch {}
+    }
   }
 
   return {
@@ -181,6 +263,9 @@ export function createAccountStateRegistry({
     clearAccountTier,
     clearLegacyTierIfMatches,
     getLegacyTier,
+    probeTierSingleFlight,
+    recordVerifiedRotation,
+    isVerifiedRotation,
     getOrCreateRuntime,
     rekeyRuntime,
     evictRuntime,
