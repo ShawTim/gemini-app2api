@@ -611,11 +611,14 @@ test("connectTimeoutMs bounds stalled proxy CONNECT handshakes while preserving 
   });
   await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
   t.after(() => new Promise((r) => { for (const s of proxySockets) s.destroy(); proxy.close(r); }));
-  const proxyConnect = (origin) => connectHttp2(origin, {}, { env: { HTTPS_PROXY: `http://127.0.0.1:${proxy.address().port}` } });
+  const proxyUrl = `http://127.0.0.1:${proxy.address().port}`;
+  const proxyConnect = (...args) => { assert.equal(args.length, 1); return connectHttp2(args[0], {}, { env: { HTTPS_PROXY: proxyUrl } }); };
 
+  // Default connect === connectHttp2 forwards injected { env } (HTTPS_PROXY + OPENCODE_GEMINI_CONNECT_TIMEOUT_MS) without process.env leak.
   const diagEvents = [], t0 = Date.now();
-  const stalledTurn = openDirectTurn("synthetic-token", { messages: [{ role: "user", content: "stalled proxy" }], connectTimeoutMs: 70, timeoutMs: 2000, diagnostic: { event: (n) => diagEvents.push(n) } }, { connect: proxyConnect });
+  const stalledTurn = openDirectTurn("synthetic-token", { messages: [{ role: "user", content: "stalled proxy" }], timeoutMs: 2000, diagnostic: { event: (n) => diagEvents.push(n) } }, { env: { HTTPS_PROXY: proxyUrl, OPENCODE_GEMINI_CONNECT_TIMEOUT_MS: "70", NO_PROXY: "" } });
   await assert.rejects(async () => { for await (const _ev of stalledTurn.events) {} }, (err) => err.code === "NATIVE_TRANSPORT_TIMEOUT" && err.status === 504);
+  assert.equal(proxySockets.length, 1, "default connectHttp2 must honor injected env.HTTPS_PROXY");
   assert.ok(Date.now() - t0 < 600, "stalled handshake must fail at connectTimeoutMs well before 2000ms timeoutMs");
   assert.ok(diagEvents.includes("transport_connect_timeout"));
 

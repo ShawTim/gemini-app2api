@@ -472,7 +472,7 @@ export function openDirectTurn(
     requestBytes = payloadToSend.length;
     note('transport_open', { mode: modeCategory, thinking: thinkingLevel, timeoutMs, bytes: requestBytes });
     try {
-      client = connect(NATIVE_ORIGIN);
+      client = connect === connectHttp2 ? connectHttp2(NATIVE_ORIGIN, {}, { env }) : connect(NATIVE_ORIGIN);
       try {
         socket = client.socket;
         socket?.setKeepAlive?.(true, 15_000);
