@@ -172,7 +172,7 @@ Standalone zero-dependency stdio MCP server, Gateway Mode client, and Antigravit
 
 ### Extension Packaging & Zero-`child_process` Invariant / 套件打包與安全不變量
 
-- **Builders & Checkers**: Each npm-published extension (`cli`, `mcp`, `openclaw`, `opencode`, `pi`) uses `scripts/build-<name>-package.mjs` and `scripts/check-<name>-package.mjs` backed by `scripts/lib/package-builder.mjs`, `scripts/js-module-scanner.mjs`, and `scripts/release-files.mjs`.
+- **Builders & Checkers**: Each npm-published package (`gateway`, `cli`, `mcp`, `openclaw`, `opencode`, `pi`) uses `scripts/build-<name>-package.mjs` and `scripts/check-<name>-package.mjs` backed by `scripts/lib/package-builder.mjs`, `scripts/js-module-scanner.mjs`, and `scripts/release-files.mjs`. All 5 extensions enforce zero `child_process` imports; the Gateway package explicitly allowlists `src/gateway/state.mjs` alone for kernel/PID state-lock checks.
 - **Runtime Closure & Forbidden Modules**: `traceZeroDepRuntimeClosure` and `scanEcmaModule` statically trace every import from the package entrypoint, enforce zero external npm `dependencies`, reject symlinks, strip build markers before `npm pack`, and enforce `DEFAULT_FORBIDDEN_MODULES` — banning `node:child_process`, `child_process`, `node:worker_threads`, `node:vm`, `node:module`, and `node:inspector` in published extension runtime closures.
 
 ### Test Groups / 測試分組
@@ -183,7 +183,7 @@ Standalone zero-dependency stdio MCP server, Gateway Mode client, and Antigravit
 | Offline Product Suite | `npm test` / `npm run test:product` | 87 isolated offline product test files with synthetic upstreams (`scripts/run-offline-product.mjs`). |
 | Admin UI & Browser | `npm run test:admin`, `npm run test:browser` | Admin V2 static checks (`test/admin-v2-static.test.mjs`) & Playwright E2E specs (`test/browser/*.spec.mjs`). |
 | Python SDK Smoke | `npm run test:python` | Python OpenAI SDK compatibility check (`scripts/sdk-smoke.mjs` -> `test/sdk/smoke.py`). |
-| Release Package Checks | `npm run test:release` | Runs `check-release` + all 5 `check-*-package` pack/unpack/smoke checks in parallel (`scripts/run-parallel.mjs --release`). |
+| Release Package Checks | `npm run test:release` | Runs `check-release` + all 6 `check-*-package` (`gateway`, `pi`, `openclaw`, `mcp`, `opencode`, `cli`) pack/unpack/smoke checks in parallel (`scripts/run-parallel.mjs --release`). |
 | Full Pre-Release | `npm run test:prerelease` (`:nodocker`) | Parallel run of runner self-check, `test:current-contract`, `test:product`, `test:browser`, `test:python`, `test:release`, and `docker-build+smoke`. |
 | Live Upstream (Opt-In) | `npm run test:live` | Real upstream account acceptance (`scripts/live-acceptance.mjs`); explicit opt-in only, never in offline CI. |
 

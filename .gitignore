@@ -29,6 +29,7 @@ release-source/
 .mcp-package-build/
 .opencode-package-build/
 .cli-package-build/
+.gateway-package-build/
 .venv/
 
 # Generated deliverables and local credential stores are never source commits.

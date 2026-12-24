@@ -65,7 +65,14 @@
 
 ### 路線 B — 自架多帳戶 OpenAI 相容與 MCP 閘道伺服器
 
-需要 **多帳戶池化、自動容錯（Failover）、Session 親和與三語維運管理台**？請啟動自架閘道（支援 **Docker** 或 **Node.js `>= 22`**，相容 macOS / Linux / Windows / WSL2）。
+需要 **多帳戶池化、自動容錯（Failover）、Session 親和與三語維運管理台**？請啟動自架閘道（支援 **Node.js `>= 22`** 或 **Docker**，相容 macOS / Linux / Windows / WSL2）。
+
+**Node.js（`npx`，免 `git clone`）：**
+
+```bash
+npx -y gemini-app2api
+# 或全域安裝：npm i -g gemini-app2api && gemini-app2api
+```
 
 **Docker（GHCR 預建多架構映像 `linux/amd64` & `linux/arm64`，免 `git clone`）：**
 
@@ -82,7 +89,8 @@ docker run -d --name gemini-app2api --init --restart unless-stopped \
   ghcr.io/shawtim/gemini-app2api:latest
 ```
 
-**Node.js（由原始碼啟動）：**
+<details>
+<summary><strong>或由原始碼建置並啟動（Node.js / Docker Compose）</strong></summary>
 
 ```bash
 git clone https://github.com/ShawTim/gemini-app2api.git && cd gemini-app2api
@@ -90,8 +98,7 @@ npm ci --omit=dev --ignore-scripts
 npm start
 ```
 
-<details>
-<summary><strong>或以 Docker Compose 自行建置並啟動</strong></summary>
+或使用 Docker Compose：
 
 ```bash
 git clone https://github.com/ShawTim/gemini-app2api.git && cd gemini-app2api

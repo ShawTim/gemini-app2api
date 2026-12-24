@@ -65,7 +65,14 @@ All 6 standalone extensions run over direct single-account Google OAuth HTTP/2 w
 
 ### Path B — Self-Hosted Multi-Account OpenAI-Compatible & MCP Gateway
 
-Need **multi-account pooling, automatic failover, sticky sessions, or the trilingual Admin Console**? Run the self-hosted gateway (requires **Docker** or **Node.js `>= 22`** on macOS / Linux / Windows / WSL2).
+Need **multi-account pooling, automatic failover, sticky sessions, or the trilingual Admin Console**? Run the self-hosted gateway (requires **Node.js `>= 22`** or **Docker** on macOS / Linux / Windows / WSL2).
+
+**Node.js (`npx`, no `git clone`):**
+
+```bash
+npx -y gemini-app2api
+# or install globally: npm i -g gemini-app2api && gemini-app2api
+```
 
 **Docker (Pre-built GHCR image — `linux/amd64` & `linux/arm64`, no `git clone`):**
 
@@ -82,7 +89,8 @@ docker run -d --name gemini-app2api --init --restart unless-stopped \
   ghcr.io/shawtim/gemini-app2api:latest
 ```
 
-**Node.js (from source):**
+<details>
+<summary><strong>Or build &amp; run from source (Node.js / Docker Compose)</strong></summary>
 
 ```bash
 git clone https://github.com/ShawTim/gemini-app2api.git && cd gemini-app2api
@@ -90,8 +98,7 @@ npm ci --omit=dev --ignore-scripts
 npm start
 ```
 
-<details>
-<summary><strong>Or build &amp; run with Docker Compose</strong></summary>
+Or with Docker Compose:
 
 ```bash
 git clone https://github.com/ShawTim/gemini-app2api.git && cd gemini-app2api
