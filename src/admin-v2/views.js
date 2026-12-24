@@ -80,7 +80,7 @@ import {
 function setupJourney() {
   const accounts = S.accounts || S.overview.accounts || [], signedIn = accounts.some(a => a.enabled && (a.authenticationStatus === 'signed_in' || a.status === 'ready'));
   const keyCount = Number.isInteger(S.overview.keyCount) ? S.overview.keyCount : null;
-  const success = (S.overview.requests || []).find(r => isNormalRequest(r) && r.status >= 200 && r.status < 300 && !r.errorCode);
+  const success = (S.overview.requests || []).find(r => (isNormalRequest(r) || r?.path?.split(/[?#]/, 1)[0] === '/v1/messages') && r.status >= 200 && r.status < 300 && !r.errorCode);
   const inspected = Boolean(success && S.lastInspectedRequestId === success.id);
   const steps = [
     [L('Connect an account', '連接帳戶'), signedIn, L('Signed in; model access is verified separately.', '已登入；模型存取會獨立驗證。')],
@@ -154,8 +154,26 @@ function overviewPage() {
       fold('overview-monitoring', L('Process metrics, latency & audit', '程序數據、延遲與稽核'), el('div', { class: 'stack' }, el('div', { class: 'metrics', id: 'overview-metrics' }, metric(t('requestsCount'), num(m.requests), L('Since process start', '自程序啟動起'), 'requests'), metric(L('Success rate', '成功率'), m.requests > 0 && finite(m.successRate) ? num(m.successRate) : L('No samples', '未有樣本'), L(`${num(m.errors)} recorded errors`, `已記錄 ${num(m.errors)} 個錯誤`), 'check', m.requests > 0 && finite(m.successRate) ? '%' : ''), metric(L('P50 latency', 'P50 延遲'), samples && finite(m.p50Ms) ? num(m.p50Ms) : L('No samples', '未有樣本'), samples ? L(`P95 ${duration(m.p95Ms)}`, `P95 ${duration(m.p95Ms)}`) : L('Measured request durations only', '只使用已量度請求耗時'), 'clock', samples && finite(m.p50Ms) ? 'ms' : ''), metric(L('Active requests', '執行中請求'), num(m.active), L('Reported by this process', '由此程序回報'), 'sessions')), panel(L('Request latency', '請求延遲'), null, latencyChart(o.requests)), panel(L('Audit trail', '稽核紀錄'), null, body((o.audit || []).length ? o.audit.slice(0, 5).map(a => el('div', { class: 'audit-item' }, mono(a.action), el('p', {}, a.target || '—'), el('time', { datetime: a.at }, date(a.at)))) : empty()))), false, { class: 'panel section-fold' })), false, { class: 'panel section-fold' })];
 }
 
+function claudeCodeSnippet(origin, model = 'gemini-neon') {
+  const cleanOrigin = String(origin || '').replace(/\/v1\/?$/, '').replace(/\/+$/, '');
+  const head = L(
+    '# Claude Code / Anthropic /v1/messages (appends /v1/messages automatically — omit /v1)',
+    '# Claude Code / Anthropic /v1/messages（會自動附加 /v1/messages，切勿加上 /v1）',
+    '# Claude Code / Anthropic /v1/messages（会自动附加 /v1/messages，切勿加上 /v1）',
+  );
+  const aliases = L(
+    '# Also maps: claude-opus-* / claude-sonnet-* -> gemini-neon · claude-haiku-* -> gemini-helium',
+    '# 亦自動對應：claude-opus-* / claude-sonnet-* -> gemini-neon · claude-haiku-* -> gemini-helium',
+    '# 也自动映射：claude-opus-* / claude-sonnet-* -> gemini-neon · claude-haiku-* -> gemini-helium',
+  );
+  return `${head}\n${aliases}\nexport ANTHROPIC_BASE_URL=${JSON.stringify(cleanOrigin)}\nexport ANTHROPIC_AUTH_TOKEN="\${GEMINI_GATEWAY_KEY:-<YOUR_GATEWAY_API_KEY>}"\nexport ANTHROPIC_MODEL=${JSON.stringify(model || 'gemini-neon')}\nclaude`;
+}
+
 function presetSnippetText(preset = S.preset) {
   const base = gatewayBaseUrl();
+  if (preset === 'claude') {
+    return claudeCodeSnippet(base.replace(/\/v1\/?$/, ''), 'gemini-neon');
+  }
   if (preset === 'cline') {
     return `// Plan / Daily Flagship: gemini-neon (256k Pro · ~1.6-2x quota; gemini-argon aliases here)\n// Fast / High-Volume:    gemini-helium (256k · ~2x faster)\n// Google AI Pro / Ultra: gemini-carbon\n{\n  "apiProvider": "openai",\n  "openAiBaseUrl": ${JSON.stringify(base)},\n  "openAiModelId": "gemini-neon"\n}`;
   }
@@ -217,7 +235,7 @@ function bottomDeck() {
         el('div', { class: 'row' },
           el('span', { class: 'muted', style: 'font-size:11.5px;font-weight:560' }, L('Recommended Dual-Model Preset:', '推薦雙模型配置預設：', '推荐双模型配置预设：')),
           el('div', { class: 'preset-tabs', role: 'group', 'aria-label': L('Client preset', '客戶端預設', '客户端预设') },
-            [['codex', 'Codex CLI'], ['cline', 'Cline / Roo'], ['mcp', 'MCP'], ['curl', 'cURL']].map(([key, label]) => btn(label, () => { S.preset = key; hooks.updateContent(); }, { class: 'preset-tab', 'data-preset': key, 'aria-pressed': String(S.preset === key) })))),
+            [['codex', 'Codex CLI'], ['claude', 'Claude Code'], ['cline', 'Cline / Roo'], ['mcp', 'MCP'], ['curl', 'cURL']].map(([key, label]) => btn(label, () => { S.preset = key; hooks.updateContent(); }, { id: `preset-${key}`, class: 'preset-tab', 'data-preset': key, 'aria-pressed': String(S.preset === key) })))),
         S.preset === 'mcp' && !mcpEndpointEnabled() && el('p', { class: 'help' }, badge(L('MCP disabled', 'MCP 已停用'), 'amber'), ' ', L('Enable POST /mcp in ', '請先於設定啟用 POST /mcp：'), link('settings', L('Settings →', '設定 →'))),
         el('pre', { class: 'deck-snippet', tabindex: '0', 'aria-label': L('Quick connect configuration', '快速接入設定') }, presetSnippetText()),
         el('div', { class: 'row' },
@@ -254,6 +272,7 @@ function snippet() {
   const mcpUrl = `${origin}/mcp`;
   const model = S.clientModel || '<MODEL_ID>';
   const thinkingLevel = playgroundThinkingLevel(model);
+  if (S.snippet === 'claude') return claudeCodeSnippet(origin, S.clientModel || 'gemini-neon');
   if (S.snippet === 'python') return `import os\nfrom openai import OpenAI\n\nclient = OpenAI(\n    base_url=${JSON.stringify(base)},\n    api_key=os.environ["GEMINI_GATEWAY_KEY"],\n)\nresponse = client.chat.completions.create(\n    model=${JSON.stringify(model)},\n    messages=[{"role": "user", "content": "Hello"}],${thinkingLevel !== null ? `\n    extra_body={"thinking_level": ${thinkingLevel}},` : ''}\n)\nprint(response.choices[0].message.content)`;
   if (S.snippet === 'javascript') return `import OpenAI from "openai";\n\nconst client = new OpenAI({\n  baseURL: ${JSON.stringify(base)},\n  apiKey: process.env.GEMINI_GATEWAY_KEY,\n});\nconst response = await client.chat.completions.create({\n  model: ${JSON.stringify(model)},\n  messages: [{ role: "user", content: "Hello" }],${thinkingLevel !== null ? `\n  thinking_level: ${thinkingLevel},` : ''}\n});\nconsole.log(response.choices[0].message.content);`;
   if (S.snippet === 'mcp-http') return JSON.stringify({
@@ -285,6 +304,13 @@ async function copyClientExample() {
   if (await copy(snippet(), L('Example copied. Run it in your client; no connection was tested.', '已複製範例。請在客戶端執行；尚未進行連線測試。'))) { S.configCopied = true; hooks.updateContent(); }
 }
 function clientSnippetHelp(snippetType = S.snippet, model = S.clientModel) {
+  if (snippetType === 'claude') {
+    return L(
+      'Claude Code (Anthropic /v1/messages) · ANTHROPIC_BASE_URL must be the gateway origin without /v1 because Claude Code and Anthropic SDKs append /v1/messages automatically. Route-scoped claude-opus-*, claude-sonnet-*, and claude-haiku-* aliases also map automatically.',
+      'Claude Code（Anthropic /v1/messages）· Claude Code 與 Anthropic SDK 會自動附加 /v1/messages，因此 ANTHROPIC_BASE_URL 必須為不含 /v1 的閘道根網址；claude-opus-*、claude-sonnet-* 與 claude-haiku-* 亦會自動對應。',
+      'Claude Code（Anthropic /v1/messages）· Claude Code 与 Anthropic SDK 会自动附加 /v1/messages，因此 ANTHROPIC_BASE_URL 必须为不含 /v1 的网关根地址；claude-opus-*、claude-sonnet-* 与 claude-haiku-* 也会自动映射。',
+    );
+  }
   if (snippetType === 'mcp-http') {
     return L('Streamable HTTP MCP JSON (Claude Code / Cursor / Windsurf / Cline) · exposes ask_gemini, gemini_search, and gemini_quota via Bearer API keys. VS Code uses top-level "servers" and Codex CLI uses [mcp_servers.gemini_app] TOML; replace ${GEMINI_GATEWAY_KEY} if your client does not expand env vars.', 'Streamable HTTP MCP 嚴格 JSON（適用 Claude Code / Cursor / Windsurf / Cline）· 透過 Bearer API 金鑰提供 ask_gemini、gemini_search 與 gemini_quota。VS Code 須改用頂層 "servers"，Codex CLI 須使用 [mcp_servers.gemini_app] TOML；若客戶端不支援環境變數展開請自行替換。');
   }
@@ -318,10 +344,10 @@ function modelsPage() {
         badge(mcpOn ? L('MCP enabled', 'MCP 已啟用') : L('MCP disabled', 'MCP 已停用'), mcpOn ? 'teal' : 'amber', false, { id: 'client-mcp-status' }),
         link('settings', mcpOn ? L('Settings →', '設定 →') : L('Enable in Settings →', '到設定啟用 →'), { class: 'button compact quiet' }))),
     el('p', { class: 'help' }, L('Key environment variable: ', '金鑰環境變數：'), mono('GEMINI_GATEWAY_KEY'), L(' · Supply it privately in your client environment. This console never inserts a key into examples.', ' · 請在客戶端環境私下設定。管理台不會將金鑰加入範例。')),
-    el('div', { class: 'segmented', role: 'group', 'aria-label': L('Example language', '範例語言') }, [['curl', 'cURL'], ['python', 'Python'], ['javascript', 'JavaScript'], ['mcp-http', 'MCP (HTTP)'], ['mcp-stdio', 'MCP (stdio)']].map(([key, name]) => btn(name, () => { S.snippet = key; hooks.updateContent(); }, { id: `snippet-${key}`, 'aria-pressed': String(S.snippet === key), 'data-snippet': key }))),
+    el('div', { class: 'segmented', role: 'group', 'aria-label': L('Example language', '範例語言') }, [['curl', 'cURL'], ['claude', 'Claude Code'], ['python', 'Python'], ['javascript', 'JavaScript'], ['mcp-http', 'MCP (HTTP)'], ['mcp-stdio', 'MCP (stdio)']].map(([key, name]) => btn(name, () => { S.snippet = key; hooks.updateContent(); }, { id: `snippet-${key}`, 'aria-pressed': String(S.snippet === key), 'data-snippet': key }))),
     el('p', { class: 'help', id: 'client-snippet-help' }, snippetHelp),
     isMcpSnippet && !mcpOn && notice(L('POST /mcp is currently disabled in Settings. Enable it before connecting an MCP client.', 'POST /mcp 目前已在設定中停用，請先啟用再連接 MCP 客戶端。'), 'amber', { id: 'client-mcp-disabled-notice' }),
-    el('pre', { id: 'client-snippet', tabindex: '0', 'aria-label': L('Client connection example', '客戶端連線範例') }, snippet()), el('div', { class: 'row' }, btn([icon('copy'), L('Copy example', '複製範例')], copyClientExample, { id: 'copy-snippet', disabled: !isMcpSnippet && !options.length }), link('keys', L('Manage API keys →', '管理 API 金鑰 →'))),
+    el('pre', { id: 'client-snippet', tabindex: '0', 'aria-label': L('Client connection example', '客戶端連線範例') }, snippet()), el('div', { class: 'row' }, btn([icon('copy'), L('Copy example', '複製範例')], copyClientExample, { id: 'copy-snippet', disabled: !isMcpSnippet && S.snippet !== 'claude' && !options.length }), link('keys', L('Manage API keys →', '管理 API 金鑰 →'))),
     el('p', { class: 'help', id: 'client-copy-state', role: 'status' }, S.configCopied ? L('Copied in this view, not verified as connected. Run a normal request, then inspect Requests.', '本次畫面已複製，但未驗證連線。請發出正常請求，再到請求頁檢視。') : L('Examples are not executed here. No model request is sent automatically.', '範例不會在此執行，亦不會自動發送模型請求。')))));
   const catalogue = panel(L('Advertised models', '已提供的模型'), L('Reported IDs, not a live access or quota check.', '已回報識別碼，並非即時存取或配額檢查。'), options.length ? options.map(([m]) => el('div', { class: 'model-row' }, el('h3', {}, m), btn([icon('copy'), L('Copy ID', '複製識別碼')], () => copy(m), { id: `copy-model-${m}`, class: 'quiet', 'aria-label': `${L('Copy ID', '複製識別碼', '复制标识')} ${m}` }))) : empty());
   const capabilities = fold('capabilities-details', L('Supported API, prompt tools & limits', '支援 API、提示詞工具與限制'), body(el('div', { class: 'form-stack' }, notice(L('Tool calling uses the disclosed prompt protocol, not native structured function calling. The caller executes tools; this console does not.', '工具呼叫採用已披露的提示詞協議，並非原生結構化函數呼叫。工具由呼叫端執行，本管理台不會執行。')), el('p', {}, L('Chat Completions and Responses support an explicit text, structured-output, and function subset. Ordinary SSE streams incrementally after a 2,048-byte prefix hold, while structured-output and native_search turns buffer until terminal validation. Replay the complete linked history; opaque continuation is unsupported.', 'Chat Completions 及 Responses 支援明確的文字、結構化輸出與函數子集。一般 SSE 會在保留首 2,048 位元組前綴後增量串流；結構化輸出及 native_search 請求則會緩衝至完成終端驗證。每輪須重播完整關聯歷史；不支援不透明續接。')), el('p', {}, L('Token usage reports gateway heuristic estimates (estimated: true), never official Google billing counters. Native search (native_search: true) is a separate explicit opt-in, not OpenAI web_search. Unsupported options fail explicitly.', 'Token 用量回報閘道估算值（estimated: true），並非官方 Google 計費或精確統計。原生搜尋（native_search: true）須獨立明確啟用，並非 OpenAI 內建 web_search 工具。不支援選項會明確報錯。')))), S.capabilitiesOpen, { class: 'panel section-fold' });
