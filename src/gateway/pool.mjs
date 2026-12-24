@@ -386,6 +386,7 @@ export class AccountPool {
       }
       const pct = row.providerPercent;
       if (!Number.isFinite(pct) || pct < 0 || pct > 100) continue;
+      if (row.percentMeaning !== "used" && row.percentMeaning !== "remaining") continue;
       const remaining = Math.min(100, Math.max(0, row.percentMeaning === "remaining" ? pct : 100 - pct));
       if (remaining < minRemaining) minRemaining = remaining;
     }

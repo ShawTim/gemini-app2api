@@ -332,16 +332,22 @@ test("unknown-quota accounts enter rotation at parity with healthy peers while d
     { id: "depleted-15", enabled: true, status: "ready", quota: usedQuota(85) },
     { id: "healthy-90", enabled: true, status: "ready", quota: usedQuota(10) },
     { id: "unprobed-null", enabled: true, status: "ready" },
+    { id: "unspecified-row", enabled: true, status: "ready", quota: {
+      source: "official",
+      status: "ok",
+      usageUpdatedAt: freshAt,
+      usageRows: [{ label: "Current usage", providerPercent: 95, percentMeaning: "unspecified", providerTimestamp: futureReset, timestampMeaning: "unspecified" }],
+    } },
     { id: "exhausted-0", enabled: true, status: "ready", quota: usedQuota(100) },
   ];
   const pool = new AccountPool({ list: () => list }, { now: () => nowMs });
   const slots = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     const slot = pool.reserveSlot("gemini-neon");
     slots.push(slot.accountId);
     slot.release();
   }
-  assert.deepEqual(slots, ["healthy-90", "unprobed-null", "healthy-90", "unprobed-null"]);
+  assert.deepEqual(slots, ["healthy-90", "unprobed-null", "unspecified-row", "healthy-90", "unprobed-null", "unspecified-row"]);
 });
 
 test("stale quota snapshots (>30m) and usageRows with passed window_refresh timestamps are ignored", () => {
