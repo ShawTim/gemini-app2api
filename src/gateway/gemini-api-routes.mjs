@@ -174,7 +174,7 @@ export function createGeminiRouteHandler({
 
       const route = "gemini";
       const targetInfo = resolveGeminiApiModel(parsed.rawModel);
-      const resumptionRoute = `gemini:${targetInfo.canonicalModel}:${isStream ? streamFormat : "unary"}`;
+      const resumptionRoute = `gemini:${targetInfo.responseModel}:${isStream ? streamFormat : "unary"}`;
       const bodyScope = allowAutomaticRecovery ? resumption.scopeBody(body) : null;
       const explicitIdentity = resolveSessionIdentity(req.headers, null);
 

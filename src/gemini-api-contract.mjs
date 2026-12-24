@@ -4,6 +4,7 @@
  */
 import { TextDecoder } from 'node:util';
 import { plainObject, protocolError } from './tool-protocol.mjs';
+import { compilePromptTools, stripSchemaAnnotations } from './prompt-tool-schema.mjs';
 import {
   NATIVE_MODELS, MODEL_SPECS, PROMPT_MAX_BYTES, REQUEST_MAX_NON_IMAGE_BYTES,
   MAX_STRIPPED_REASONING_BYTES, MAX_MESSAGES, REASONING_EFFORT_LEVELS,
@@ -99,10 +100,8 @@ const validUtf8String = (value, maxBytes = PROMPT_MAX_BYTES) =>
  * GET /v1/models and GET /v1beta/models remain strictly the 4 canonical IDs. */
 export function resolveGeminiApiModel(rawModel, { notFoundStatus = 400 } = {}) {
   if (typeof rawModel !== 'string' || !rawModel.isWellFormed()) fail('UNKNOWN_MODEL', notFoundStatus, 'model');
-  const trimmed = rawModel.trim();
-  if (!trimmed || trimmed.length > 135) fail('UNKNOWN_MODEL', notFoundStatus, 'model');
-  const bare = trimmed.startsWith('models/') ? trimmed.slice(7) : trimmed;
-  if (!MODEL_TOKEN_RE.test(bare)) fail('UNKNOWN_MODEL', notFoundStatus, 'model');
+  const trimmed = rawModel.trim(), bare = trimmed.startsWith('models/') ? trimmed.slice(7) : trimmed;
+  if (!trimmed || trimmed.length > 135 || !MODEL_TOKEN_RE.test(bare)) fail('UNKNOWN_MODEL', notFoundStatus, 'model');
   const direct = canonicalModel(bare);
   if (NATIVE_MODELS.includes(direct)) return { canonicalModel: direct, responseModel: bare, isGeminiAlias: bare !== direct };
   if (GEMINI_FLASH_LITE_RE.test(bare)) return { canonicalModel: 'gemini-auto', responseModel: bare, isGeminiAlias: true };
@@ -194,9 +193,7 @@ function geminiRequestBudget(root, { maxImages = MAX_IMAGES } = {}) {
       }
       ancestors.delete(value);
     }
-    if (bytes > REQUEST_MAX_NON_IMAGE_BYTES || mediaBytes > MAX_TOTAL_IMAGE_URL_BYTES || strippedBytes > MAX_STRIPPED_REASONING_BYTES) {
-      fail('REQUEST_TOO_LARGE', 413);
-    }
+    if (bytes > REQUEST_MAX_NON_IMAGE_BYTES || mediaBytes > MAX_TOTAL_IMAGE_URL_BYTES || strippedBytes > MAX_STRIPPED_REASONING_BYTES) fail('REQUEST_TOO_LARGE', 413);
   };
   visit(root, 0);
 }
@@ -266,7 +263,7 @@ export function normalizeGeminiSchema(schema, { isOutputSchema = false } = {}) {
       } else out[key] = rawVal;
     }
     if (hasNullable && isNullable) {
-      if (Array.isArray(out.enum) && !out.enum.includes(null)) out.enum = [...out.enum, null];
+      if (Array.isArray(out.enum) && out.enum.length > 0 && !out.enum.includes(null)) out.enum = [...out.enum, null];
       if (out.type !== undefined) {
         const list = Array.isArray(out.type) ? out.type : [out.type];
         out.type = list.includes('null') ? (list.length === 1 ? list[0] : list) : [...list, 'null'];
@@ -274,7 +271,8 @@ export function normalizeGeminiSchema(schema, { isOutputSchema = false } = {}) {
         if (!out.anyOf.some((entry) => plainObject(entry) && entry.type === 'null')) out.anyOf = [...out.anyOf, { type: 'null' }];
       } else if (out.properties || out.required || out.additionalProperties !== undefined || out.patternProperties) {
         out.type = ['object', 'null'];
-      } else out.nullable = true;
+      }
+      out.nullable = true;
     }
     ancestors.delete(node);
     return out;
@@ -348,7 +346,7 @@ function normalizeInlineDataPart(inline, prefix = 'contents.parts.inlineData') {
   fail('UNSUPPORTED_MEDIA_FORMAT', 400, `${prefix}.mimeType`);
 }
 
-function normalizeGeminiToolsAndConfig(tools, toolConfig) {
+function normalizeGeminiToolsAndConfig(tools, toolConfig, toolLimits) {
   let nativeSearch = false, canonicalTools;
   if (tools !== undefined && tools !== null) {
     if (!Array.isArray(tools)) fail('INVALID_TOOLS', 400, 'tools');
@@ -378,8 +376,11 @@ function normalizeGeminiToolsAndConfig(tools, toolConfig) {
           if (fn.parameters !== undefined && jsonSchemaParams !== undefined) fail('INVALID_TOOL_DECLARATION', 400, 'tools.functionDeclarations.parameters');
           const respJsonSchema = pickDual(fn, 'responseJsonSchema', 'response_json_schema', 'tools.functionDeclarations');
           if (fn.response !== undefined && respJsonSchema !== undefined) fail('INVALID_TOOL_DECLARATION', 400, 'tools.functionDeclarations.response');
-          if (fn.response !== undefined) normalizeGeminiSchema(fn.response);
-          if (respJsonSchema !== undefined) normalizeGeminiSchema(respJsonSchema);
+          const rawResp = fn.response ?? respJsonSchema;
+          if (rawResp !== undefined) {
+            try { compilePromptTools([{ type: 'function', function: { name: fn.name, parameters: stripSchemaAnnotations(normalizeGeminiSchema(rawResp)) } }], toolLimits); }
+            catch (err) { fail(err?.code || 'UNSUPPORTED_TOOL_SCHEMA', 400, 'tools.functionDeclarations.response'); }
+          }
           const rawParams = fn.parameters ?? jsonSchemaParams;
           fnDecls.push({
             type: 'function',
@@ -577,18 +578,17 @@ export function normalizeGeminiGenerateContentRequest(rawPayload, { model, pathM
   keys(payload, ALLOWED_TOP_KEYS);
 
   const effectivePathModel = pathModel ?? model;
-  let resolvedModelInfo;
-  if (effectivePathModel !== undefined && effectivePathModel !== null) {
-    resolvedModelInfo = resolveGeminiApiModel(effectivePathModel);
-    if (payload.model !== undefined && payload.model !== null && resolveGeminiApiModel(payload.model).canonicalModel !== resolvedModelInfo.canonicalModel) {
-      fail('INVALID_REQUEST', 400, 'model');
-    }
-  } else resolvedModelInfo = resolveGeminiApiModel(payload.model);
+  const resolvedModelInfo = effectivePathModel !== undefined && effectivePathModel !== null
+    ? resolveGeminiApiModel(effectivePathModel) : resolveGeminiApiModel(payload.model);
+  if (effectivePathModel !== undefined && effectivePathModel !== null && payload.model !== undefined && payload.model !== null &&
+      resolveGeminiApiModel(payload.model).canonicalModel !== resolvedModelInfo.canonicalModel) {
+    fail('INVALID_REQUEST', 400, 'model');
+  }
   const { canonicalModel: resolvedModel, responseModel } = resolvedModelInfo;
 
   validateSafetySettings(pickDual(payload, 'safetySettings', 'safety_settings'));
   const systemText = normalizeSystemInstruction(pickDual(payload, 'systemInstruction', 'system_instruction'));
-  const { nativeSearch, canonicalTools, canonicalChoice } = normalizeGeminiToolsAndConfig(payload.tools, pickDual(payload, 'toolConfig', 'tool_config'));
+  const { nativeSearch, canonicalTools, canonicalChoice } = normalizeGeminiToolsAndConfig(payload.tools, pickDual(payload, 'toolConfig', 'tool_config'), toolLimits);
   const { thinkingLevel, reasoningEffort, includeGeminiThoughts, responseFormat, maxTokens } = normalizeGenerationConfig(
     pickDual(payload, 'generationConfig', 'generation_config'), resolvedModel, { nativeSearch },
   );
@@ -618,6 +618,7 @@ export function normalizeGeminiGenerateContentRequest(rawPayload, { model, pathM
     if (role === 'model') {
       if (pendingCalls.length > 0) fail('PENDING_TOOL_CALLS', 400, 'contents');
       const textParts = [], toolCalls = [];
+      let sawVisibleTextPart = false;
       for (const part of item.parts) {
         if (!plainObject(part)) fail('INVALID_MESSAGE_CONTENT', 400, 'contents.parts');
         for (const k of Object.keys(part)) if (UNSUPPORTED_PART_KEYS.has(k)) fail('UNSUPPORTED_CONTENT_TYPE', 400, `contents.parts.${k}`);
@@ -645,6 +646,7 @@ export function normalizeGeminiGenerateContentRequest(rawPayload, { model, pathM
         }
         if (part.text !== undefined) {
           if (!validUtf8String(part.text)) fail('INVALID_TEXT', 400, 'contents.parts.text');
+          sawVisibleTextPart = true;
           textParts.push(part.text);
         } else {
           if (!plainObject(fc)) fail('INVALID_TOOL_CALL', 400, 'contents.parts.functionCall');
@@ -657,21 +659,24 @@ export function normalizeGeminiGenerateContentRequest(rawPayload, { model, pathM
           if (fc.id !== undefined && fc.id !== null) {
             if (typeof fc.id !== 'string' || !TOOL_CALL_ID_RE.test(fc.id)) fail('INVALID_TOOL_CALL_ID', 400, 'contents.parts.functionCall.id');
             callId = fc.id;
-          } else {
-            do { callId = `call_gem_${++synthSeq}`; } while (explicitCallIds.has(callId) || seenCallIds.has(callId));
-          }
+          } else do { callId = `call_gem_${++synthSeq}`; } while (explicitCallIds.has(callId) || seenCallIds.has(callId));
           if (seenCallIds.has(callId)) fail('INVALID_TOOL_CALL', 400, 'contents.parts.functionCall.id');
           seenCallIds.add(callId);
           pendingCalls.push({ id: callId, name: fc.name });
           toolCalls.push({ id: callId, type: 'function', function: { name: fc.name, arguments: JSON.stringify(argsObj) } });
         }
       }
+      if (!sawVisibleTextPart && !toolCalls.length) continue;
       canonicalMessages.push({
         role: 'assistant', content: textParts.length > 0 ? textParts.join('') : (toolCalls.length > 0 ? null : ''),
         ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
       });
     } else {
-      const toolResultMsgs = [], userParts = [];
+      const toolResultMsgs = [], userParts = [], reservedIds = new Set();
+      for (const p of item.parts) {
+        const cand = plainObject(p) ? (plainObject(p.functionResponse) ? p.functionResponse : plainObject(p.function_response) ? p.function_response : null) : null;
+        if (cand && typeof cand.id === 'string') reservedIds.add(cand.id);
+      }
       let seenUserContent = false;
       for (const part of item.parts) {
         if (!plainObject(part)) fail('INVALID_MESSAGE_CONTENT', 400, 'contents.parts');
@@ -699,7 +704,8 @@ export function normalizeGeminiGenerateContentRequest(rawPayload, { model, pathM
             matchIdx = pendingCalls.findIndex((c) => c.id === fr.id);
             if (matchIdx < 0 || pendingCalls[matchIdx].name !== fr.name) fail('INVALID_TOOL_RESULT', 400, 'contents.parts.functionResponse');
           } else {
-            matchIdx = pendingCalls.findIndex((c) => c.name === fr.name);
+            matchIdx = pendingCalls.findIndex((c) => c.name === fr.name && !reservedIds.has(c.id));
+            if (matchIdx < 0) matchIdx = pendingCalls.findIndex((c) => c.name === fr.name);
             if (matchIdx < 0) fail('INVALID_TOOL_RESULT', 400, 'contents.parts.functionResponse');
           }
           const [matched] = pendingCalls.splice(matchIdx, 1);
@@ -735,10 +741,6 @@ export function normalizeGeminiGenerateContentRequest(rawPayload, { model, pathM
     ...(responseFormat !== undefined ? { response_format: responseFormat } : {}),
   };
   const canonical = normalizeChatRequest(chatPayload, { allowAutoModel, maxImages, nativeSearchMaxPromptBytes, toolLimits });
-  if (allowRemoteImages !== true && canonical.messages.some((m) =>
-    Array.isArray(m.content) && m.content.some((p) => p.type === 'image_url' && /^https?:/i.test(p.image_url.url)))) {
-    fail('REMOTE_IMAGES_DISABLED', 403);
-  }
   return Object.defineProperties(canonical, {
     responseModel: { value: responseModel, enumerable: false },
     includeGeminiThoughts: { value: includeGeminiThoughts, enumerable: false },

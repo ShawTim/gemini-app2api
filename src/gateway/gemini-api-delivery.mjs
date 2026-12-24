@@ -523,7 +523,7 @@ export function createGeminiDelivery(
       if (isSse) {
         await writeChunk(res, `data: ${JSON.stringify(errPayload)}\r\n\r\n`, signal, writeTimeoutMs);
       } else {
-        await writeChunk(res, `${JSON.stringify(errPayload)}\n`, signal, writeTimeoutMs);
+        await writeChunk(res, `[\n${JSON.stringify(errPayload)}\n]\n`, signal, writeTimeoutMs);
       }
       wirePhase = 'settled'; stopKeepalive(); res.end(); return true;
     }

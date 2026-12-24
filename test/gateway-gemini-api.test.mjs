@@ -1,6 +1,7 @@
 // Offline Gateway HTTP integration tests for Google Gemini Native REST API (/v1beta/models/*).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { NATIVE_MODELS } from '../src/openai-contract.mjs';
 import { buildSanitizedDiagnosticsSnapshot } from '../src/gateway/diagnostics-bundle.mjs';
 import { lengthDelimited as m, varintField as v } from '../native-wire/protobuf.mjs';
@@ -14,56 +15,27 @@ const VALID_PDF = Buffer.from(
 );
 
 const geminiLookupTool = {
-  functionDeclarations: [
-    {
-      name: 'fixture_lookup',
-      description: 'Synthetic lookup tool with uppercase Google Schema',
-      parameters: {
-        type: 'OBJECT',
-        propertyOrdering: ['key', 'note'],
-        example: { key: 'sample' },
-        properties: {
-          key: { type: 'STRING', minLength: '1' },
-          note: { type: 'STRING', nullable: true },
-        },
-        required: ['key'],
-      },
+  functionDeclarations: [{
+    name: 'fixture_lookup', description: 'Synthetic lookup tool with uppercase Google Schema',
+    parameters: {
+      type: 'OBJECT', propertyOrdering: ['key', 'note'], example: { key: 'sample' },
+      properties: { key: { type: 'STRING', minLength: '1' }, note: { type: 'STRING', nullable: true } },
+      required: ['key'],
     },
-  ],
+  }],
 };
 
-function frameWithThought(
-  text,
-  {
-    thought = null, respId = 'rc_gem_1', convId = 'conv_gem_1', mode = 3, thinking = 2,
-    attribution = mode === 1 ? 'Used 4 Hydrogen High model' : 'Used 4 Neon High model', completed = true,
-  } = {},
-) {
-  return m(1003, m(1, Buffer.concat([
-    m(1, Buffer.concat([
-      m(1, Buffer.from(respId, 'utf8')),
-      ...(text !== null ? [m(2, m(1, Buffer.from(text, 'utf8')))] : []),
-      ...(thought !== null ? [m(12, m(1, Buffer.from(thought, 'utf8')))] : []),
-    ])),
-    ...(convId ? [m(2, m(1, Buffer.from(convId, 'utf8')))] : []),
-    v(9, completed ? 1 : 0), v(11, 0),
-    ...(attribution ? [m(30, Buffer.from(attribution, 'utf8'))] : []),
-    v(31, 0), v(41, mode), v(42, thinking),
-  ])));
+function parseGeminiSse(rawText) {
+  return rawText.split(/\r?\n\r?\n/).map((b) => b.trim()).filter((b) => b.length > 0 && !b.startsWith(':')).map((block) =>
+    JSON.parse(block.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('\n')));
 }
 
-function parseGeminiSse(rawText) {
-  return rawText
-    .split(/\r?\n\r?\n/)
-    .map((b) => b.trim())
-    .filter((b) => b.length > 0 && !b.startsWith(':'))
-    .map((block) => {
-      const dataLines = block
-        .split(/\r?\n/)
-        .filter((l) => l.startsWith('data:'))
-        .map((l) => l.slice(5).trim());
-      return JSON.parse(dataLines.join('\n'));
-    });
+function frameWithThought(text, { thought = null, respId = 'rc_gem_1', convId = 'conv_gem_1', mode = 3, thinking = 2, attribution = mode === 1 ? 'Used 4 Hydrogen High model' : 'Used 4 Neon High model', completed = true } = {}) {
+  return m(1003, m(1, Buffer.concat([
+    m(1, Buffer.concat([m(1, Buffer.from(respId, 'utf8')), ...(text !== null ? [m(2, m(1, Buffer.from(text, 'utf8')))] : []), ...(thought !== null ? [m(12, m(1, Buffer.from(thought, 'utf8')))] : [])])),
+    ...(convId ? [m(2, m(1, Buffer.from(convId, 'utf8')))] : []), v(9, completed ? 1 : 0), v(11, 0),
+    ...(attribution ? [m(30, Buffer.from(attribution, 'utf8'))] : []), v(31, 0), v(41, mode), v(42, thinking),
+  ])));
 }
 
 test('auth (x-goog-api-key, Bearer, ?key=), model listing/get, Google REST error envelopes, external Host allowlist, and zero ?key= secret leakage', async (t) => {
@@ -181,6 +153,25 @@ test('auth (x-goog-api-key, Bearer, ?key=), model listing/get, Google REST error
     const errJson = JSON.parse(errText);
     assert.equal(errJson.error.code, expectedStatus);
     assert.equal(errJson.error.status, expectedGrpc);
+  }
+
+  // Raw wire dot-segment traversal (literal .. and %2e%2e, un-normalized by WHATWG fetch) rejects with 404 Google REST error and never redirects with ?key=.
+  for (const rawPath of [
+    `/v1beta/models/../../admin?key=${encodeURIComponent(querySecret)}`,
+    `/v1beta/models/%2e%2e/%2e%2e/admin?key=${encodeURIComponent(querySecret)}`,
+  ]) {
+    const rawTraversal = await new Promise((resolve, reject) => {
+      const { port } = f.app.server.address();
+      const req = http.get({ hostname: '127.0.0.1', port, path: rawPath }, (res) => {
+        const chunks = []; res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location, body: Buffer.concat(chunks).toString('utf8') }));
+      });
+      req.on('error', reject);
+    });
+    assert.equal(rawTraversal.status, 404, rawPath);
+    assert.equal(rawTraversal.location, undefined, rawPath);
+    assert.equal(JSON.parse(rawTraversal.body).error.status, 'NOT_FOUND');
+    assert.doesNotMatch(rawTraversal.body, new RegExp(querySecret.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
 
   // Request log & diagnostics path hygiene: zero ?key= or raw alias leakage.
@@ -578,9 +569,26 @@ test('pre-2048-byte prefix hold recovery (SSE & JSON array), zero-output 422 INT
       assert.equal(res.status, 200);
       assert.equal(res.headers.get('x-gemini-keepalive-headers'), '1');
       const raw = await res.text();
-      const errObj = isSse ? parseGeminiSse(raw).at(-1) : JSON.parse(raw);
+      if (!isSse) assert.equal(Array.isArray(JSON.parse(raw)), true);
+      const errObj = isSse ? parseGeminiSse(raw).at(-1) : JSON.parse(raw).at(-1);
       assert.equal(errObj.error.code, 503);
       assert.equal(errObj.error.status, 'UNAVAILABLE');
+    } finally {
+      await f.close();
+    }
+  }
+
+  // RequestResumption cross-alias isolation: identical X-Session-ID + body across distinct model aliases preserves exact modelVersion
+  {
+    const f = await fixture({ turns: ['Reply 2.5 Pro', 'Reply 3 Pro'], allowAutomaticRecovery: true });
+    try {
+      const sharedBody = { contents: [{ parts: [{ text: 'Same body across model aliases' }] }] };
+      const sharedHeaders = { 'x-goog-api-key': f.key.key, 'X-Session-ID': 'resumption_alias_sess' };
+      const r25 = await f.request('/v1beta/models/gemini-2.5-pro:generateContent', { method: 'POST', headers: sharedHeaders, body: sharedBody });
+      const r30 = await f.request('/v1beta/models/gemini-3-pro-preview:generateContent', { method: 'POST', headers: sharedHeaders, body: sharedBody });
+      assert.equal((await r25.json()).modelVersion, 'gemini-2.5-pro');
+      assert.equal((await r30.json()).modelVersion, 'gemini-3-pro-preview');
+      assert.equal(f.seen.length, 2);
     } finally {
       await f.close();
     }

@@ -360,7 +360,8 @@ export function validateRequestTarget(req, origin, normalizedProbeHosts) {
     req.url.startsWith("//") ||
     req.url.includes("\\") ||
     req.url.includes("#") ||
-    /%(?![0-9A-Fa-f]{2})|%00|[\u0000-\u001f\u007f]/.test(req.url)
+    /%(?![0-9A-Fa-f]{2})|%00|[\u0000-\u001f\u007f]/.test(req.url) ||
+    /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(req.url.split("?", 1)[0])
   )
     throw fault("ENDPOINT_NOT_FOUND", 404);
   const expected = new URL(origin);

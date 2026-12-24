@@ -217,15 +217,32 @@ test('normalizeGeminiSchema converts uppercase Google Schema, nullable, protobuf
   assert.equal(Object.hasOwn(normalized, 'example'), false);
   assert.deepEqual(normalized.properties.query, { type: 'string', minLength: 1, maxLength: 256 });
   assert.deepEqual(normalized.properties.tags, {
-    type: ['array', 'null'], minItems: 1, maxItems: 8,
-    items: { type: ['string', 'null'], enum: ['src', 'test', null] },
+    type: ['array', 'null'], minItems: 1, maxItems: 8, nullable: true,
+    items: { type: ['string', 'null'], enum: ['src', 'test', null], nullable: true },
   });
   assert.deepEqual(normalized.properties.limit, { type: 'integer', minimum: 1, maximum: 100 });
-  assert.deepEqual(normalized.properties.filter, { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'null' }] });
+  assert.deepEqual(normalized.properties.filter, { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'null' }], nullable: true });
   assert.deepEqual(normalized.properties.example, { type: 'boolean' });
   assert.deepEqual(normalized.properties.propertyOrdering, { type: 'null' });
   assert.equal(normalized.minProperties, 1);
   assert.equal(normalized.maxProperties, 10);
+
+  const compositeNullable = normalizeGeminiSchema({
+    type: 'OBJECT',
+    properties: {
+      code: { type: 'STRING', oneOf: [{ minLength: '2' }, { maxLength: '0' }], nullable: true },
+    },
+  });
+  const compositePolicy = compileToolPolicy([{ type: 'function', function: { name: 'check_code', parameters: compositeNullable } }], 'auto');
+  validateToolCall('check_code', { code: null }, compositePolicy);
+  validateToolCall('check_code', { code: 'ab' }, compositePolicy);
+  assert.throws(() => validateToolCall('check_code', { code: 'a' }, compositePolicy), { code: 'TOOL_ARGUMENT_SCHEMA_MISMATCH' });
+
+  // Empty enum with nullable: true must still fail checkSchema rather than mutating into [null].
+  assert.throws(
+    () => compileToolPolicy([{ type: 'function', function: { name: 'bad_enum', parameters: normalizeGeminiSchema({ type: 'STRING', enum: [], nullable: true }) } }], 'auto'),
+    { code: 'UNSUPPORTED_TOOL_SCHEMA' },
+  );
 
   const policy = compileToolPolicy([{ type: 'function', function: { name: 'search_files', parameters: normalized } }], 'auto');
   validateToolCall('search_files', { query: 'hello', tags: ['src', null], filter: null, example: true, propertyOrdering: null }, policy);
@@ -263,6 +280,7 @@ test('tools, googleSearch -> native_search, parametersJsonSchema, and toolConfig
     { tools: [{ codeExecution: {} }], contents: [{ parts: [{ text: 'hi' }] }] },
     { tools: [{ urlContext: {} }], contents: [{ parts: [{ text: 'hi' }] }] },
     { tools: [{ googleSearchRetrieval: {} }], contents: [{ parts: [{ text: 'hi' }] }] },
+    { tools: [{ functionDeclarations: [{ name: 'bad_resp', response: { type: 'OBJECT', required: 'not_an_array' } }] }], contents: [{ parts: [{ text: 'hi' }] }] },
   ]) {
     assert.throws(() => normalizeGeminiGenerateContentRequest(badReq, { pathModel: 'gemini-2.5-pro' }), (e) => e.status === 400);
   }
@@ -374,6 +392,33 @@ test('multi-turn & parallel functionCall/functionResponse (with & without id), t
   const builtPrompt = buildCanonicalPrompt(canonical).messages[0].content;
   assert.doesNotMatch(builtPrompt, /Internal model thought|sig_thought_1|sig_fc_1|sig_text_1|sig_standalone_only/);
   assert.match(builtPrompt, /Summarize everything with this diagram\./);
+
+  // Mixed ID-less + explicit-ID same-name parallel functionResponse must not greedily steal explicit IDs,
+  // and standalone thought/thoughtSignature-only model Content turns must not inject phantom empty assistant messages.
+  const mixedAndThoughtOnly = normalizeGeminiGenerateContentRequest({
+    tools,
+    contents: [
+      { role: 'user', parts: [{ text: 'start' }] },
+      { role: 'model', parts: [{ text: 'Pure scratchpad', thought: true }, { thoughtSignature: 'sig_only' }] },
+      {
+        role: 'model',
+        parts: [
+          { functionCall: { id: 'c1', name: 'read_file', args: { path: 'a.txt' } } },
+          { functionCall: { id: 'c2', name: 'read_file', args: { path: 'b.txt' } } },
+        ],
+      },
+      {
+        role: 'user',
+        parts: [
+          { functionResponse: { name: 'read_file', response: { content: 'from_c2' } } },
+          { functionResponse: { id: 'c1', name: 'read_file', response: { content: 'from_c1' } } },
+        ],
+      },
+    ],
+  }, { pathModel: 'gemini-neon' });
+  assert.deepEqual(mixedAndThoughtOnly.messages.map((m) => m.role), ['user', 'assistant', 'tool', 'tool']);
+  assert.equal(mixedAndThoughtOnly.messages[2].tool_call_id, 'c2');
+  assert.equal(mixedAndThoughtOnly.messages[3].tool_call_id, 'c1');
 
   assert.throws(
     () => normalizeGeminiGenerateContentRequest({
