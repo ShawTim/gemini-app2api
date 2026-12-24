@@ -67,7 +67,7 @@ function anthropicRequestBudget(root, { maxImages = MAX_IMAGES } = {}) {
     set.add(field);
   };
 
-  const markBlock = (block, role) => {
+  const markBlock = (block, role, allowToolResult = true) => {
     if (!plainObject(block)) return;
     if (block.type === 'image') {
       if (++mediaCount > imageLimit) fail('IMAGE_COUNT_EXCEEDED', 413);
@@ -84,8 +84,8 @@ function anthropicRequestBudget(root, { maxImages = MAX_IMAGES } = {}) {
       markStripped(block, 'thinking'); markStripped(block, 'signature');
     } else if (role === 'assistant' && block.type === 'redacted_thinking') {
       markStripped(block, 'data');
-    } else if (role === 'user' && block.type === 'tool_result' && Array.isArray(block.content) && block.content.length <= 1024) {
-      for (const nested of block.content) markBlock(nested, 'user');
+    } else if (allowToolResult && role === 'user' && block.type === 'tool_result' && Array.isArray(block.content) && block.content.length <= 1024) {
+      for (const nested of block.content) markBlock(nested, 'user', false);
     }
   };
 
@@ -435,18 +435,23 @@ export function normalizeAnthropicMessagesRequest(
       });
     } else {
       const toolResultMsgs = [], deferredToolParts = [], userParts = [];
+      let seenUserContent = false;
       for (const block of msg.content) {
         if (!plainObject(block) || typeof block.type !== 'string') fail('INVALID_MESSAGE_CONTENT', 400, 'messages.content');
         if (block.type === 'text') {
+          seenUserContent = true;
           keys(block, ['type', 'text', 'cache_control'], 'messages.content');
           validateCacheControl(block.cache_control, 'messages.content.cache_control');
           if (!validUtf8String(block.text)) fail('INVALID_TEXT', 400, 'messages.content.text');
           userParts.push({ type: 'text', text: block.text });
         } else if (block.type === 'image') {
+          seenUserContent = true;
           userParts.push(normalizeImageBlock(block, { allowRemoteImages, prefix: 'messages.content' }));
         } else if (block.type === 'document') {
+          seenUserContent = true;
           userParts.push(...normalizeDocumentBlock(block, { prefix: 'messages.content' }));
         } else if (block.type === 'tool_result') {
+          if (seenUserContent) fail('INVALID_TOOL_RESULT', 400, 'messages.content');
           keys(block, ['type', 'tool_use_id', 'content', 'is_error', 'cache_control'], 'messages.content');
           validateCacheControl(block.cache_control, 'messages.content.cache_control');
           if (typeof block.tool_use_id !== 'string' || !TOOL_CALL_ID_RE.test(block.tool_use_id)) {

@@ -48,6 +48,7 @@ export function createAnthropicRouteHandler({
     assertAllowedAnthropicQuery(url);
 
     if (req.method === "POST" && p === "/v1/messages/count_tokens") {
+      resolveSessionIdentity(req.headers, null);
       const settings = store.settings();
       const body = await readJson(req, settings.maxBodyBytes, { budget: bodyBudget });
       if (req.aborted || res.destroyed) return;

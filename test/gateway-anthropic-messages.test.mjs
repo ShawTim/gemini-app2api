@@ -148,6 +148,12 @@ test('Claude Haiku routing, multimodal base64 PNG + PDF upload, count_tokens zer
   assert.equal(f.seen.length, 0);
   assert.equal(uploadedBatches.length, 0);
 
+  const badCountSession = await f.api('/v1/messages/count_tokens', {
+    method: 'POST', body: multimodalBody, headers: { 'X-Session-ID': 'bad session id!' },
+  });
+  assert.equal(badCountSession.status, 400);
+  assert.equal((await badCountSession.json()).error.type, 'invalid_request_error');
+
   for (const endpoint of ['/v1/messages/count_tokens', '/v1/messages']) {
     const srvToolRes = await f.api(endpoint, {
       method: 'POST',
@@ -394,6 +400,8 @@ test('pre-2048-byte soft-error & transport failover recovery, zero-output HTTP e
       assert.equal(err.type, 'error');
       assert.equal(err.error.type, 'api_error');
       assert.match(err.error.message, /Generation ended without output/);
+      const diag = await (await f.admin('diagnostics')).json();
+      assert.equal(diag.recentErrors[0].path, '/v1/messages');
     } finally {
       await f.close();
     }

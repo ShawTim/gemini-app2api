@@ -286,6 +286,52 @@ test('historical thinking/redacted_thinking replay, multi-tool_result + trailing
   assert.doesNotMatch(prompt, /sig_opaque_abc123|encrypted_blob_xyz|I should read a\.txt/);
   assert.match(prompt, /Now summarize what happened\./);
 
+  // Out-of-order tool_result blocks appearing after user text/media blocks must fail closed with 400 INVALID_TOOL_RESULT.
+  for (const outOfOrder of [
+    [{ type: 'text', text: 'Preface' }, { type: 'tool_result', tool_use_id: 'toolu_01', content: 'ok' }],
+    [
+      { type: 'tool_result', tool_use_id: 'toolu_01', content: 'ok' },
+      { type: 'text', text: 'Middle' },
+      { type: 'tool_result', tool_use_id: 'toolu_02', content: 'ok' },
+    ],
+  ]) {
+    assert.throws(
+      () =>
+        normalizeAnthropicMessagesRequest({
+          model: 'claude-opus-4-6',
+          max_tokens: 1024,
+          tools: [customTool],
+          messages: [
+            { role: 'user', content: 'start' },
+            {
+              role: 'assistant',
+              content: [
+                { type: 'tool_use', id: 'toolu_01', name: 'read_file', input: { path: 'a.txt' } },
+                ...(outOfOrder.length === 3 ? [{ type: 'tool_use', id: 'toolu_02', name: 'read_file', input: { path: 'b.txt' } }] : []),
+              ],
+            },
+            { role: 'user', content: outOfOrder },
+          ],
+        }),
+      { code: 'INVALID_TOOL_RESULT', status: 400 },
+    );
+  }
+
+  // Deeply nested tool_result arrays must hit bounded REQUEST_TOO_LARGE (413), never RangeError stack overflow.
+  let nestedToolResult = { type: 'text', text: 'leaf' };
+  for (let i = 0; i < 64; i++) {
+    nestedToolResult = { type: 'tool_result', tool_use_id: 'toolu_nested', content: [nestedToolResult] };
+  }
+  assert.throws(
+    () =>
+      normalizeAnthropicMessagesRequest({
+        model: 'gemini-neon',
+        max_tokens: 1024,
+        messages: [{ role: 'user', content: [nestedToolResult] }],
+      }),
+    { code: 'REQUEST_TOO_LARGE', status: 413 },
+  );
+
   // Fail closed on unsupported server/MCP content blocks.
   for (const badBlock of [
     { type: 'server_tool_use', id: 'srvtoolu_1', name: 'web_search', input: { query: 'news' } },
