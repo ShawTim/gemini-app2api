@@ -27,7 +27,7 @@ export async function verifyMcpPackageStaging({ baseRoot } = {}) {
 
     const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8'));
     assert.equal(pkg.name, 'mcp-gemini-app');
-    assert.equal(pkg.mcpName, 'io.github.shawtim/mcp-gemini-app');
+    assert.equal(pkg.mcpName, 'io.github.ShawTim/mcp-gemini-app');
     assert.equal(pkg.type, 'module');
 
     // Enforce single-source-of-truth invariants against Official MCP Registry manifest.

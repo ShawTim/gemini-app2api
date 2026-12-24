@@ -22,7 +22,7 @@ function readMcpVersion() {
       // Try fallback manifest path.
     }
   }
-  return '0.2.4';
+  return '0.2.5';
 }
 
 export const MCP_SERVER_VERSION = readMcpVersion();
