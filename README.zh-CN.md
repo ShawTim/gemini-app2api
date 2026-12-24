@@ -6,7 +6,7 @@
 
 **你的编码 Agent、你的 Gemini 订阅账户、零依赖原生 HTTP/2。**
 
-通过免服务器的独立进程内插件／CLI，或支持多账户池化、经验证的 Gemini 4 模型归因、原生 **Nano Banana** 生图／改图、**Lyria 3.5** 音乐、**Veo** MP4/GIF 视频及图生片、原生 PDF／图片／音频／视频阅读与 `POST /mcp` 的纯 Node.js 网关，将你符合资格的 Google Gemini 账户直接接入 **Antigravity**、**Pi**、**OpenClaw**、**OpenCode 与 Magpie**、**Hermes Agent**、**VS Code Copilot BYOK**、**Claude Code**、**Cursor**、**Cline**、**Kilo Code**、**Codex CLI**、**MCP 客户端**、**独立命令行（CLI）**与官方 OpenAI SDK。
+通过免服务器的独立进程内插件／CLI，或支持多账户池化、经验证的 Gemini 4 模型归因、原生 **Nano Banana** 生图／改图、**Lyria 3.5** 音乐、**Veo** MP4/GIF 视频及图生片与原生 PDF／图片／音频／视频阅读的纯 Node.js 四协议网关（`/v1/*`、`/v1/messages`、`/v1beta/models/*`、`/mcp`），将你符合资格的 Google Gemini 账户直接接入 **Antigravity**、**Pi**、**OpenClaw**、**OpenCode 与 Magpie**、**Hermes Agent**、**VS Code Copilot BYOK**、**Claude Code**、**Gemini CLI**、**Cursor**、**Cline**、**Kilo Code**、**Codex CLI**、**MCP 客户端**、**独立命令行（CLI）**，以及 OpenAI、Anthropic 与 `@google/genai` 官方 SDK。
 
 [![CI](https://github.com/ShawTim/gemini-app2api/actions/workflows/ci.yml/badge.svg)](https://github.com/ShawTim/gemini-app2api/actions/workflows/ci.yml)
 [![GitHub Stars](https://img.shields.io/github/stars/ShawTim/gemini-app2api?style=social)](https://github.com/ShawTim/gemini-app2api)
@@ -63,7 +63,7 @@
 
 全部 6 个独立扩展均以单账户 Google OAuth 直连原生 HTTP/2，零第三方运行时依赖（无需启动网关服务器；支持 `15s` PING 保活、`HTTPS_PROXY`、256 工具声明、并发多图与 PDF 上传、免费账户自动切换 `gemini-auto`）。**Antigravity 插件（`agy-gemini-app`）** 提供三语（`EN`/`繁`/`简`）交互式 MCP App 设置与配额面板（含本地时区配额重置倒计时）、按 profile 隔离的 Tool Routing 开关（Nano Banana 生图、Lyria 3.5 音乐、Veo MP4/GIF 视频及图生片、Google 搜索、YouTube 摘要）、一键 **Worker 子代理（`ask_gemini`）** 开关，以及 **Gateway 模式**一键全局模型路由。运行 `npx -y mcp-gemini-app proxy` 也可免 `git clone` 即时启动单账户本地 OpenAI 端点。
 
-### 路线 B — 自托管多账户 OpenAI、Anthropic 与 MCP 网关服务器
+### 路线 B — 自托管多账户四协议网关服务器（OpenAI、Anthropic、Google Gemini 与 MCP）
 
 需要 **多账户池化、自动容错（Failover）、Session 亲和与三语运维管理台**？请启动自托管网关（支持 **Node.js `>= 22`** 或 **Docker**，兼容 macOS / Linux / Windows / WSL2）。
 
@@ -117,23 +117,33 @@ export GATEWAY_ADMIN_PASSWORD && docker compose up -d --build
 <a id="connect-your-client"></a>
 ## 连接客户端
 
+单个网关客户端 API Key 即可同时驱动**全部 4 种原生协议**，共享同一多账户池、粘性会话与 `1014` 纯内存前缀缓存：
+
 | 配置项 | 填写值 |
 |---|---|
-| **Base URL** | **OpenAI：** `http://127.0.0.1:18989/v1` · **Anthropic（Claude Code / SDK）：** `http://127.0.0.1:18989` *（切勿加 `/v1`）* |
-| **MCP 端点** | `http://127.0.0.1:18989/mcp` *（Streamable HTTP；可在后台 **设置** 一键开关；stdio 桥接可用 `bin/gemini-gateway mcp`）* |
-| **API Key** | 在后台 **API 密钥** 中创建的客户端密钥 *（同时支持 `/v1/*` 与 `/mcp` 的 `Bearer`，以及 `/v1/messages*` 的 `x-api-key`）* |
-| **模型** | `gemini-neon` *（旗舰 Pro；`gemini-argon` 自动别名为此）*、`gemini-carbon` *（Gemini 4 Carbon；符合资格的 Google AI Pro / Ultra 账户）*、`gemini-helium` *（高速；旧称 `gemini-hydrogen` 别名为此）*、`gemini-auto` *（智能动态路由、零存储历史＋`1014` 前缀缓存；网关 `/v1/*` 与全扩展一等支持、Free 默认；旧 ID `gemini-helium-low` 与 `gemini-flash-lite` 静默别名为此）*。仅在 `/v1/messages*` 上支持 `claude-*opus*`/`claude-*sonnet*` → `gemini-neon` 及 `claude-*haiku*` → `gemini-helium`（`GET /v1/models` 保持纯规范 `gemini-*`）（[参考型号对照](docs/API_SUPPORT.md#reference-model-mapping-and-downstream-catalog-boundary)） |
-| **端点** | `GET /v1/models` · `POST /v1/chat/completions` · `POST /v1/responses` · `POST /v1/messages` · `POST /v1/messages/count_tokens` · `POST /v1/images/generations` · `POST /v1/music/generations` · `POST /v1/videos/generations` · `POST /mcp`（[完整规格](docs/API_SUPPORT.md)） |
+| **OpenAI（`/v1/chat/completions` & `/v1/responses`）** | `http://127.0.0.1:18989/v1` *（Codex CLI、Cursor、Cline、Kilo Code、Copilot BYOK、OpenAI SDK）* |
+| **Anthropic（`/v1/messages` & `count_tokens`）** | `http://127.0.0.1:18989` *（切勿加 `/v1` —— Claude Code `ANTHROPIC_BASE_URL`、Anthropic SDK、CC Switch）* |
+| **Google Gemini（`/v1beta/models/*`）** | `http://127.0.0.1:18989` *（切勿加 `/v1` 或 `/v1beta` —— 官方 `gemini` CLI `GOOGLE_GEMINI_BASE_URL`、`@google/genai` 与 `google-genai` SDK）* |
+| **Streamable HTTP MCP（`/mcp`）** | `http://127.0.0.1:18989/mcp` *（可在后台 **设置** 一键开关；stdio 桥接可用 `bin/gemini-gateway mcp`）* |
+| **API Key** | 在后台 **API 密钥** 中创建的客户端密钥 *（同时支持全部 4 种协议的 `Authorization: Bearer`、`/v1/messages*` 的 `x-api-key`，以及 `/v1beta/models/*` 的 `x-goog-api-key` 或 `?key=`）* |
+| **模型** | `gemini-neon` *（旗舰 Pro；`gemini-argon` 自动别名为此）*、`gemini-carbon` *（Gemini 4 Carbon；符合资格的 Google AI Pro / Ultra 账户）*、`gemini-helium` *（高速；旧称 `gemini-hydrogen` 别名为此）*、`gemini-auto` *（智能动态路由、零存储历史＋`1014` 前缀缓存；网关 `/v1/*` 与全扩展一等支持、Free 默认；旧 ID `gemini-helium-low` 与 `gemini-flash-lite` 静默别名为此）*。路由限定别名：`/v1/messages*` 支持 `claude-*opus*`/`claude-*sonnet*` → `gemini-neon` 及 `claude-*haiku*` → `gemini-helium`；`/v1beta/models/*` 支持 `gemini-*pro*` → `gemini-neon`、`gemini-*flash-lite*` → `gemini-auto` 及 `gemini-*flash*` → `gemini-helium`（`GET /v1/models` 与 `GET /v1beta/models` 均只发布 4 个规范 ID；[参考型号对照](docs/API_SUPPORT.md#reference-model-mapping-and-downstream-catalog-boundary)） |
+| **端点** | `GET /v1/models` · `POST /v1/chat/completions` · `POST /v1/responses` · `POST /v1/messages` · `POST /v1/messages/count_tokens` · `GET /v1beta/models` · `POST /v1beta/models/{model}:{generateContent,streamGenerateContent,countTokens}` · `POST /v1/{images,music,videos}/generations` · `POST /mcp`（[完整规格](docs/API_SUPPORT.md)） |
 
 ```sh
+# OpenAI (/v1/chat/completions & /v1/responses)
 curl -fsS http://127.0.0.1:18989/v1/chat/completions \
   -H "Authorization: Bearer $GEMINI_GATEWAY_KEY" \
   -H "Content-Type: application/json" \
   -d '{"model":"gemini-neon","messages":[{"role":"user","content":"你好！"}]}'
+
+# 官方 Google Gemini CLI（/v1beta/models/* —— GOOGLE_GEMINI_BASE_URL 请勿加 /v1 或 /v1beta）
+export GOOGLE_GEMINI_BASE_URL="http://127.0.0.1:18989"
+export GEMINI_API_KEY="gsk_..."
+gemini -m gemini-neon
 ```
 
 <details>
-<summary><strong>常用客户端配置模板 — Claude Code（Anthropic `/v1/messages`）、MCP（Claude Code / Cursor / Windsurf / VS Code）、Hermes Agent、VS Code Copilot BYOK、Codex CLI、Cline / Kilo Code、CC Switch / New API / Sub2API、Cherry Studio</strong></summary>
+<summary><strong>常用客户端配置模板 — Claude Code（Anthropic `/v1/messages`）、Gemini CLI 与 `@google/genai`（`/v1beta`）、MCP（Claude Code / Cursor / Windsurf / VS Code）、Hermes Agent、VS Code Copilot BYOK、Codex CLI、Cline / Kilo Code、CC Switch / New API / Sub2API、Cherry Studio</strong></summary>
 
 - **Claude Code 与 Anthropic SDK（`POST /v1/messages` + `count_tokens`，仅限网关服务器）** —— Anthropic 客户端会自动拼接 `/v1/messages`，因此 `ANTHROPIC_BASE_URL` 必须填写**不含** `/v1` 结尾的网关根地址（`claude-*opus*`/`claude-*sonnet*` 自动映射 `gemini-neon`、`claude-*haiku*` 自动映射 `gemini-helium`，`metadata.user_id` 自动启用粘性会话与 `1014` 前缀缓存，不支持的 Anthropic 云端内置工具均按 fail-closed 明确拒绝）：
   ```sh
@@ -143,6 +153,14 @@ curl -fsS http://127.0.0.1:18989/v1/chat/completions \
   ANTHROPIC_DEFAULT_FAST_MODEL="gemini-helium" \
   claude
   ```
+
+- **Google Gemini CLI 与 `@google/genai` / `google-genai` SDK（`/v1beta/models/*`，仅限网关服务器）** —— Google Gemini 客户端会自动拼接 `/v1beta/models/...`，因此 `GOOGLE_GEMINI_BASE_URL`（或 SDK `httpOptions.baseUrl`）必须填写**不含** `/v1` 或 `/v1beta` 的网关根地址（`gemini-*pro*` 自动映射 `gemini-neon`、`gemini-*flash-lite*` 自动映射 `gemini-auto`、`gemini-*flash*` 自动映射 `gemini-helium`，完整支持大写 Google `Schema` 工具转换、`thoughtSignature` 多轮重放与 `?alt=sse` 流式输出）：
+  ```sh
+  export GOOGLE_GEMINI_BASE_URL="http://127.0.0.1:18989"
+  export GEMINI_API_KEY="gsk_..."
+  gemini -m gemini-neon
+  ```
+  - **Node.js `@google/genai` SDK：** `new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { baseUrl: "http://127.0.0.1:18989" } })`（Python `google-genai`：`genai.Client(api_key=..., http_options={"base_url": "http://127.0.0.1:18989"})`）。
 
 - **MCP 客户端（Streamable HTTP — Claude Code、Cursor、Windsurf、Cline）** —— 通过网关多账户池提供 `ask_gemini`、`gemini_search`、`gemini_generate_image`、`gemini_generate_music`、`gemini_generate_video`、`gemini_quota` 工具（请按客户端语法调整环境变量插值，或在管理台直接复制模板）：
   ```json
@@ -182,7 +200,7 @@ curl -fsS http://127.0.0.1:18989/v1/chat/completions \
 - **Cline / Kilo Code：** 选择 `OpenAI Compatible`，Base URL 填 `http://127.0.0.1:18989/v1`，模型填 `gemini-helium` 或 `gemini-neon`。
 - **Cursor：** Settings → Models 新增 `gemini-neon` / `gemini-helium` → 开启 Override OpenAI Base URL（若经过 Cursor 云端中继需配置 HTTPS 隧道）。
 - **Cherry Studio / Open WebUI / OpenAI SDK：** 新增 OpenAI 兼容供应商，Base URL 填 `http://127.0.0.1:18989/v1`，模型填 `gemini-neon`、`gemini-carbon`、`gemini-helium`、`gemini-auto`；完整示例见 [`examples/client.mjs`](examples/client.mjs) 与 [`examples/client.py`](examples/client.py)。
-- **上游分发枢纽（CC Switch、New API、Sub2API）：** 可直接选用 **Anthropic Messages** 供应商接入（在 CC Switch 中填入不含 `/v1` 的 `http://127.0.0.1:18989`，支持 `x-api-key` 或 `Bearer` 密钥，配合 `gemini-neon` / `gemini-helium` 或 `claude-*` 路由别名），或以 **OpenAI 兼容**渠道接入（请按各枢纽拼接 `/v1` 的规则填写；若枢纽与网关位于不同容器请改用容器或内网地址而非 `127.0.0.1`）。
+- **上游分发枢纽（CC Switch、New API、Sub2API）：** 可选用 **Anthropic Messages** 供应商接入（在 CC Switch 中填入不含 `/v1` 的 `http://127.0.0.1:18989`，支持 `x-api-key` 或 `Bearer` 密钥）、以 **Google Gemini（`/v1beta`）** 供应商接入（填入不含 `/v1beta` 的 `http://127.0.0.1:18989`，支持 `x-goog-api-key`、`Bearer` 或 `?key=`），或以 **OpenAI 兼容**渠道接入（请按各枢纽拼接 `/v1` 的规则填写；若枢纽与网关位于不同容器请改用容器或内网地址而非 `127.0.0.1`）。
 
 </details>
 
