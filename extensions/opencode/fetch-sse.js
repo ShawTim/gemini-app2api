@@ -550,10 +550,17 @@ export async function createOpenCodeSseResponse({
     new ByteLengthQueuingStrategy({ highWaterMark: highWaterBytes }),
   );
 
+  const ignoredTokenParameters = ['max_tokens', 'max_completion_tokens'].filter(
+    (key) => rawBody && typeof rawBody === 'object' && rawBody[key] !== undefined,
+  );
   const sseHeaders = {
     'content-type': 'text/event-stream',
     'cache-control': 'no-cache',
   };
+  if (ignoredTokenParameters.length) {
+    sseHeaders['x-gemini-token-limit'] = 'not-enforced';
+    sseHeaders['x-gemini-ignored-parameters'] = ignoredTokenParameters.join(', ');
+  }
   if (activeStreamContinuationTurn?.status) {
     sseHeaders['x-gemini-prefix-cache'] = activeStreamContinuationTurn.status;
     if (activeStreamContinuationTurn.status === 'bypass' && activeStreamContinuationTurn.bypassReason) {
