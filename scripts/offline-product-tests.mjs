@@ -1,6 +1,8 @@
 // Reviewed product test entrypoints. Deliberately no wildcard discovery.
 // Additions require reviewing imports/fixtures/side effects before listing here.
 export const productTests = Object.freeze([
+  'test/anthropic-contract.test.mjs',
+  'test/gateway-anthropic-messages.test.mjs',
   'test/gateway-automatic-recovery-core.test.mjs',
   'test/gateway-automatic-recovery-limits.test.mjs',
   'test/gateway-automatic-recovery-streaming.test.mjs',

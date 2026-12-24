@@ -63,7 +63,7 @@ Keep secrets out of prompts, keep Admin private, and disable `/mcp` if unused. N
 
 All 6 standalone extensions run over direct single-account Google OAuth HTTP/2 with zero external runtime dependencies (no gateway server required; `15s` PING keepalives, `HTTPS_PROXY` support, 256 tools, parallel multimodal image & PDF uploads, automatic Free-tier `gemini-auto` routing). The **Antigravity plugin (`agy-gemini-app`)** adds an interactive trilingual (`EN`/`繁`/`简`) MCP App Settings & Quota panel with live local-timezone reset countdowns, profile-scoped Tool Routing toggles (Nano Banana images, Lyria 3.5 music, Veo MP4/GIF video & I2V, Google Search, YouTube summary), a one-click **Worker Subagent (`ask_gemini`)** toggle, and one-click Antigravity model routing in **Gateway Mode**. `npx -y mcp-gemini-app proxy` also spins up an instant single-account loopback OpenAI endpoint without cloning the repository.
 
-### Path B — Self-Hosted Multi-Account OpenAI-Compatible & MCP Gateway
+### Path B — Self-Hosted Multi-Account OpenAI, Anthropic & MCP Gateway
 
 Need **multi-account pooling, automatic failover, sticky sessions, or the trilingual Admin Console**? Run the self-hosted gateway (requires **Node.js `>= 22`** or **Docker** on macOS / Linux / Windows / WSL2).
 
@@ -119,11 +119,11 @@ See [Operations Guide](docs/OPERATIONS.md#docker--linux-loopback-publishing--lin
 
 | Setting | Value |
 |---|---|
-| **Base URL** | `http://127.0.0.1:18989/v1` *(or `http://gateway:18989/v1` inside Compose / your HTTPS proxy URL)* |
+| **Base URL** | **OpenAI:** `http://127.0.0.1:18989/v1` · **Anthropic (Claude Code / SDK):** `http://127.0.0.1:18989` *(without `/v1`)* |
 | **MCP Endpoint** | `http://127.0.0.1:18989/mcp` *(Streamable HTTP; toggleable in Admin **Settings**; stdio bridge via `bin/gemini-gateway mcp`)* |
-| **API Key** | Client key from **API keys** *(authenticates both `/v1/*` and `/mcp`)* |
-| **Models** | `gemini-neon` *(flagship Pro; `gemini-argon` aliases here)*, `gemini-carbon` *(Gemini 4 Carbon; eligible Google AI Pro / Ultra accounts)*, `gemini-helium` *(fast; legacy `gemini-hydrogen` aliases here)*, `gemini-auto` *(dynamic routing, zero saved history + `1014` prefix cache — first-class Free-tier default; legacy `gemini-helium-low` and `gemini-flash-lite` silently alias here)* ([reference mapping](docs/API_SUPPORT.md#reference-model-mapping-and-downstream-catalog-boundary)) |
-| **Endpoints** | `GET /v1/models` · `POST /v1/chat/completions` · `POST /v1/responses` · `POST /v1/images/generations` · `POST /v1/music/generations` · `POST /v1/videos/generations` · `POST /mcp` ([full contract](docs/API_SUPPORT.md)) |
+| **API Key** | Client key from **API keys** *(authenticates `Authorization: Bearer` on `/v1/*` & `/mcp`, plus `x-api-key` on `/v1/messages*`)* |
+| **Models** | `gemini-neon` *(flagship Pro; `gemini-argon` aliases here)*, `gemini-carbon` *(Gemini 4 Carbon; eligible Google AI Pro / Ultra accounts)*, `gemini-helium` *(fast; legacy `gemini-hydrogen` aliases here)*, `gemini-auto` *(dynamic routing, zero saved history + `1014` prefix cache — first-class Free-tier default; legacy `gemini-helium-low` and `gemini-flash-lite` silently alias here)*. On `/v1/messages*` only, `claude-*opus*`/`claude-*sonnet*` → `gemini-neon` and `claude-*haiku*` → `gemini-helium` (`GET /v1/models` stays canonical `gemini-*`) ([reference mapping](docs/API_SUPPORT.md#reference-model-mapping-and-downstream-catalog-boundary)) |
+| **Endpoints** | `GET /v1/models` · `POST /v1/chat/completions` · `POST /v1/responses` · `POST /v1/messages` · `POST /v1/messages/count_tokens` · `POST /v1/images/generations` · `POST /v1/music/generations` · `POST /v1/videos/generations` · `POST /mcp` ([full contract](docs/API_SUPPORT.md)) |
 
 ```sh
 curl -fsS http://127.0.0.1:18989/v1/chat/completions \
@@ -133,7 +133,16 @@ curl -fsS http://127.0.0.1:18989/v1/chat/completions \
 ```
 
 <details>
-<summary><strong>Client Recipes — MCP (Claude Code / Cursor / Windsurf / VS Code), Hermes Agent, VS Code Copilot BYOK, Codex CLI, Cline / Kilo Code, New API / Sub2API / CC Switch, Cherry Studio</strong></summary>
+<summary><strong>Client Recipes — Claude Code (Anthropic `/v1/messages`), MCP (Claude Code / Cursor / Windsurf / VS Code), Hermes Agent, VS Code Copilot BYOK, Codex CLI, Cline / Kilo Code, CC Switch / New API / Sub2API, Cherry Studio</strong></summary>
+
+- **Claude Code & Anthropic SDKs (`POST /v1/messages` + `count_tokens`, Gateway-only)** — Anthropic clients append `/v1/messages` automatically, so set `ANTHROPIC_BASE_URL` to the gateway origin **without** trailing `/v1` (`claude-*opus*`/`claude-*sonnet*` map to `gemini-neon`, `claude-*haiku*` maps to `gemini-helium`, `metadata.user_id` enables sticky `1014` prefix caching, and unsupported Anthropic server tools fail closed):
+  ```sh
+  ANTHROPIC_BASE_URL="http://127.0.0.1:18989" \
+  ANTHROPIC_AUTH_TOKEN="$GEMINI_GATEWAY_KEY" \
+  ANTHROPIC_MODEL="gemini-neon" \
+  ANTHROPIC_DEFAULT_FAST_MODEL="gemini-helium" \
+  claude
+  ```
 
 - **MCP Clients (Streamable HTTP — Claude Code, Cursor, Windsurf, Cline)** — exposes `ask_gemini`, `gemini_search`, `gemini_generate_image`, `gemini_generate_music`, `gemini_generate_video`, and `gemini_quota` backed by your gateway's multi-account pool (adapt env-var syntax to your client, or copy the ready-made snippet from Admin UI):
   ```json
@@ -173,7 +182,7 @@ curl -fsS http://127.0.0.1:18989/v1/chat/completions \
 - **Cline / Kilo Code:** API Provider `OpenAI Compatible`, Base URL `http://127.0.0.1:18989/v1`, Model `gemini-helium` or `gemini-neon`.
 - **Cursor:** Settings → Models → add `gemini-neon` / `gemini-helium` → Override OpenAI Base URL (HTTPS tunnel required if Cursor's cloud relay is active).
 - **Cherry Studio / Open WebUI / OpenAI SDKs:** OpenAI-compatible provider with Base URL `http://127.0.0.1:18989/v1` and models `gemini-neon`, `gemini-carbon`, `gemini-helium`, `gemini-auto`; see [`examples/client.mjs`](examples/client.mjs) and [`examples/client.py`](examples/client.py).
-- **Upstream Relay Hubs (New API, Sub2API, CC Switch):** Configure as an OpenAI-compatible upstream channel using your gateway Bearer key. Follow each hub's base-URL convention (e.g., adaptors such as New API that append `/v1/...` automatically expect the origin `http://<host>:18989` without `/v1`), and use a Docker/LAN reachable host rather than `127.0.0.1` when the hub runs inside a separate container.
+- **Upstream Relay Hubs (CC Switch, New API, Sub2API):** Connect either as an **Anthropic Messages** provider (`http://127.0.0.1:18989` without `/v1` in CC Switch, authenticating via `x-api-key` or `Bearer`, with `gemini-neon` / `gemini-helium` or route-scoped `claude-*` aliases) or as an **OpenAI-compatible** upstream channel (following each hub's `/v1` base-URL convention; use a Docker/LAN reachable host rather than `127.0.0.1` when the hub runs inside a separate container).
 
 </details>
 

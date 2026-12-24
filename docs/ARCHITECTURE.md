@@ -38,6 +38,7 @@ src/gateway-server.mjs          (boot, .env, StateStore lock, bounded shutdown)
 src/gateway/app.mjs             (HTTP routes, AdmissionQueue, AccountPool, ContinuationCache)
         │
         ├──► src/openai-contract.mjs      (OpenAI Chat/Responses normalization & SSE/JSON writers)
+        ├──► src/anthropic-contract.mjs   (Gateway-only Anthropic /v1/messages* normalization & Claude alias mapping)
         │
         ├──► src/native-provider.mjs      (NativeDirectProvider: single bounded turn, prefix check, deadlines)
         │        │
@@ -51,8 +52,9 @@ src/gateway/app.mjs             (HTTP routes, AdmissionQueue, AccountPool, Conti
 ### Gateway & Wire Modules / 核心模組分工
 
 - **`src/gateway-server.mjs`**: Product entrypoint (`npm start`). Loads local `.env` (`environment.mjs`), parses env overrides, acquires and locks `StateStore`, mounts `createGateway(...)`, and executes bounded shutdown (`closeBounded`).
-- **`src/gateway/app.mjs`**: Main HTTP server (`createGateway`). Routes `/v1/chat/completions`, `/v1/responses`, `/v1/models`, `/v1/images/generations`, `/v1/music/generations`, `/v1/videos/generations`, `POST /mcp`, `/health`, `/ready`, and `/admin/*` (plus `src/admin-v2/` static assets). Coordinates `AdmissionQueue`, `AccountPool`, `ContinuationCache`, `RequestResumption`, and `QuotaRefreshJobs`.
+- **`src/gateway/app.mjs`**: Main HTTP server (`createGateway`). Routes `/v1/chat/completions`, `/v1/responses`, `/v1/messages`, `/v1/messages/count_tokens`, `/v1/models`, `/v1/images/generations`, `/v1/music/generations`, `/v1/videos/generations`, `POST /mcp`, `/health`, `/ready`, and `/admin/*` (plus `src/admin-v2/` static assets). Coordinates `AdmissionQueue`, `AccountPool`, `ContinuationCache`, `RequestResumption`, and `QuotaRefreshJobs`.
 - **`src/openai-contract.mjs`**: OpenAI v1 compatibility contract (`normalizeChatRequest`, `normalizeResponsesRequest`, `writeChatResponse`, `writeResponsesResponse`, `buildCanonicalPrompt`). Defines `NATIVE_MODELS` (`gemini-neon`, `gemini-carbon`, `gemini-helium`, `gemini-auto`), `MODEL_ALIASES` (`gemini-argon -> gemini-neon`, `gemini-hydrogen -> gemini-helium`, `gemini-helium-low -> gemini-auto`, `gemini-flash-lite -> gemini-auto`), `MODEL_MODES`, `temporaryChatForMode` (temporary chat restricted to Auto/mode 6), and `native_search` / `native_youtube` thinking-level eligibility.
+- **`src/anthropic-contract.mjs`**: Gateway-only Anthropic Messages API contract (`resolveAnthropicModel`, `normalizeAnthropicMessagesRequest`). Translates Anthropic `/v1/messages` & `/v1/messages/count_tokens` requests (including route-scoped `claude-*` aliases, `system` blocks, base64 images/PDFs, multi-`tool_result` turns, replayed `thinking`/`redacted_thinking`, `thinking` budgets/adaptive effort, and hashed `metadata.user_id` session identity) into `normalizeChatRequest` while keeping `/v1/models` strictly canonical.
 - **`src/native-provider.mjs`**: `NativeDirectProvider` and `selectIdleDeadline` (backed by `src/gateway/native-frame.mjs`, `src/gateway/native-idle.mjs`, and `src/gateway/native-stream-buffer.mjs`). Runs a bounded native turn with no continuation retries (optional single stale-blob refresh on non-continuation turns) and no tool execution; supports owner/session-bound continuation deltas with Full Replay fallback, monotonic UTF-8 prefix verification, idle/post-complete/post-tool-error deadline priority, tool-call fence splitting, structured output validation, and passive quota capture.
 - **`src/gateway/native-transport.mjs`**: `openDirectTurn` HTTP/2 transport targeting `robinfrontend-pa.googleapis.com` (`/assistant.mobile.robin.RobinService/ProcessQuery`). Packs the 3-frame gRPC request wire, enforces `MIN_CONNECT_ATTEMPT_TIMEOUT_MS` (`5000ms`) for Happy Eyeballs over VPNs, and configures HTTP/2 keepalive `PING`.
 - **`native-wire/robin-current.mjs`**: Pure protobuf wire codec (`buildRequestMetadata`, `buildClientGenerate`, `GrpcMessageReader`, `frameGrpcMessage`, `decodeClientGenerateResponseFields`, `decodeContinuationResponse`, `inspectNativeToolReports`) and capability IDs for image, music, video, and client tools. Zero network, credential, or IPC I/O.
@@ -64,6 +66,7 @@ src/gateway/app.mjs             (HTTP routes, AdmissionQueue, AccountPool, Conti
 | :--- | :--- | :--- |
 | Health & Readiness | `GET /health`, `GET /ready` | `src/gateway/app.mjs`, `http-utils.mjs` |
 | OpenAI Text & Tools | `GET /v1/models`, `POST /v1/chat/completions`, `POST /v1/responses` | `app.mjs`, `openai-routes.mjs`, `chat-execution.mjs`, `openai-contract.mjs`, `native-provider.mjs` |
+| Anthropic Messages | `POST /v1/messages`, `POST /v1/messages/count_tokens` | `app.mjs`, `anthropic-routes.mjs`, `anthropic-delivery.mjs`, `chat-execution.mjs`, `anthropic-contract.mjs` |
 | OpenAI-Style Media | `POST /v1/images/generations`, `POST /v1/music/generations`, `POST /v1/videos/generations` | `app.mjs`, `openai-routes.mjs`, `media-execution.mjs`, `native-{image,music,video}-generation.mjs` |
 | Streamable HTTP MCP | `POST /mcp` | `app.mjs`, `mcp-http.mjs`, `mcp-core.mjs` |
 | Admin UI & Control API | `GET /admin/*`, `/admin/api/{login,session,logout,overview,accounts,keys,settings,prefix-cache,diagnostics,playground}` | `app.mjs`, `admin-routes.mjs`, `security.mjs`, `src/admin-v2/*` |
@@ -125,7 +128,7 @@ src/gateway/app.mjs             (HTTP routes, AdmissionQueue, AccountPool, Conti
 | :--- | :--- |
 | `src/gateway/automatic-recovery.mjs`, `output-recovery.mjs` | Tool/empty-response recovery rules (`TOOL_ERRORS`, `inspectNativeOutput`, `canCompleteInterruptedOutput`). |
 | `src/gateway/soft-error.mjs`, `structured-output.mjs` | Soft-error detection (`softErrorReason`) and JSON Schema `response_format` / `text.format` validation. |
-| `src/gateway/response-delivery.mjs`, `request-resumption.mjs`, `request-timings.mjs` | SSE/JSON stream delivery (`createResponseDelivery`, `classifyInterruptEnding`), `RequestResumption`, and per-attempt timing metrics. |
+| `src/gateway/response-delivery.mjs`, `anthropic-delivery.mjs`, `request-resumption.mjs`, `request-timings.mjs` | OpenAI & Anthropic SSE/JSON stream delivery (`createResponseDelivery`, `createAnthropicDelivery`, `classifyInterruptEnding`), `RequestResumption`, and per-attempt timing metrics. |
 | `src/gateway/native-frame.mjs`, `native-idle.mjs`, `native-stream-buffer.mjs` | Native frame/continuation-handle decoding, turn idle/post-complete deadline scheduling, and bounded live/thought stream buffers supporting `src/native-provider.mjs`. |
 | `src/gateway/native-response-limits.mjs`, `native-unary.mjs`, `provider-state.mjs` | Native frame/ID bounds, `robinUnary` RPC helper, and account-level model attribution/subscription eligibility (`modelState`, `modelRoutingAllowed`). |
 | `src/gateway/model-telemetry.mjs`, `diagnostics-bundle.mjs`, `mcp-core.mjs`, `mcp-tools-schema.mjs`, `mcp-tool-args.mjs`, `mcp-quota-summary.mjs`, `update-check.mjs` | `ModelTelemetry` counters, strictly redacted `/admin/api/diagnostics` snapshot builder (`buildSanitizedDiagnosticsSnapshot`), shared MCP JSON-RPC dispatcher (`createMcpDispatcher`), tool schemas, arg normalizers, pool quota summaries, and non-blocking `notifyUpdate`. |
@@ -195,6 +198,7 @@ Standalone zero-dependency stdio MCP server, Gateway Mode client, and Antigravit
 | :--- | :--- |
 | Add/update a model ID, alias, mode, or thinking level | `src/openai-contract.mjs` (`NATIVE_MODELS`, `MODEL_MODES`, `MODEL_ALIASES`) |
 | Adjust `/v1/chat/completions` or `/v1/responses` parsing/SSE | `src/openai-contract.mjs`, `src/gateway/app.mjs`, `src/gateway/response-delivery.mjs` |
+| Adjust Anthropic `/v1/messages` or `/v1/messages/count_tokens` parsing/SSE | `src/anthropic-contract.mjs`, `src/gateway/anthropic-routes.mjs`, `src/gateway/anthropic-delivery.mjs` |
 | Debug native HTTP/2 framing, keepalive PING, or `ProcessQuery` wire | `src/gateway/native-transport.mjs`, `native-wire/robin-current.mjs` |
 | Debug turn deadlines, partial output, or non-monotonic guards | `src/native-provider.mjs`, `src/gateway/native-frame.mjs`, `native-idle.mjs`, `native-stream-buffer.mjs` |
 | Change caller-defined tool schema validation or fence splitting | `native-wire/consumer-tool-codec.mjs`, `src/tool-protocol.mjs`, `src/prompt-tool-schema.mjs` |

@@ -46,6 +46,7 @@
     "src/tool-protocol.mjs",
     "src/prompt-tool-schema.mjs",
     "src/openai-contract.mjs",
+    "src/anthropic-contract.mjs",
     "src/openai-usage.mjs",
     "src/responses-tool-namespaces.mjs",
     "src/image-input.mjs",

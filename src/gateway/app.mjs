@@ -50,11 +50,14 @@ import {
   applySecurityHeaders,
   validateRequestTarget,
   writeErrorResponse,
+  isAnthropicMessagesPath,
+  writeAnthropicErrorResponse,
 } from "./http-utils.mjs";
 import { createChatExecutor } from "./chat-execution.mjs";
 import { createMediaExecutor } from "./media-execution.mjs";
 import { createAdminRouteHandler } from "./admin-routes.mjs";
 import { createOpenAiRouteHandler } from "./openai-routes.mjs";
+import { createAnthropicRouteHandler } from "./anthropic-routes.mjs";
 import { createMcpHttpHandler } from "./mcp-http.mjs";
 
 export { parseChatStreamThoughtsEnv, parseProbeHosts, errorPayload };
@@ -404,6 +407,10 @@ export function createGateway({
     normalizeGatewayBody, execute, executeImageGeneration, executeMusicGeneration,
     executeVideoGeneration,
   });
+  const handleAnthropicRoute = createAnthropicRouteHandler({
+    ...sharedCtx, resumption, allowAutomaticRecovery, assertPromptByteLimit,
+    normalizeGatewayBody, execute,
+  });
   const handleMcpHttp = createMcpHttpHandler({
     ...sharedCtx, overview, packageVersion: PACKAGE_VERSION, execute,
     executeImageGeneration, executeMusicGeneration, executeVideoGeneration,
@@ -480,6 +487,9 @@ export function createGateway({
       if (p.startsWith("/admin/api/")) {
         return await handleAdminRoute(req, res, { p, adminAllowedOrigins, isAdminHost, bodyBudget });
       }
+      if (p === "/v1/messages" || p.startsWith("/v1/messages/")) {
+        return await handleAnthropicRoute(req, res, { p, url, bodyBudget });
+      }
       if (p.startsWith("/v1/")) {
         return await handleOpenAiRoute(req, res, { p, url, bodyBudget });
       }
@@ -488,7 +498,8 @@ export function createGateway({
       }
       throw fault("ENDPOINT_NOT_FOUND", 404);
     } catch (error) {
-      writeErrorResponse(res, error);
+      if (isAnthropicMessagesPath(req.url)) writeAnthropicErrorResponse(res, error);
+      else writeErrorResponse(res, error);
     } finally {
       bodyBudget.release();
     }

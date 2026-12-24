@@ -430,3 +430,51 @@ export function writeErrorResponse(res, error) {
   if (!res.headersSent) json(res, errorPayload(error), status, extraHeaders);
   else res.end();
 }
+
+export function isAnthropicMessagesPath(rawUrl) {
+  if (typeof rawUrl !== "string") return false;
+  const cut = rawUrl.search(/[?#]/);
+  const pathname = cut >= 0 ? rawUrl.slice(0, cut) : rawUrl;
+  return pathname === "/v1/messages" || pathname.startsWith("/v1/messages/");
+}
+
+export function anthropicErrorType(error, status) {
+  if (status === 401) return "authentication_error";
+  if (status === 403) return "permission_error";
+  if (status === 404) return "not_found_error";
+  if (status === 413) return "request_too_large";
+  if (status === 429) return "rate_limit_error";
+  if (status === 503 || status === 529) return "overloaded_error";
+  if (status >= 500 || error?.terminalNoOutput === true) return "api_error";
+  return "invalid_request_error";
+}
+
+export function anthropicErrorPayload(error, status) {
+  const effectiveStatus =
+    Number.isInteger(status) && status >= 400 && status <= 599
+      ? status
+      : Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599
+        ? error.status
+        : 500;
+  const base = errorPayload(error).error;
+  return {
+    type: "error",
+    error: {
+      type: anthropicErrorType(error, effectiveStatus),
+      message: base.message,
+    },
+  };
+}
+
+export function writeAnthropicErrorResponse(res, error) {
+  if (res.destroyed || res.writableEnded) return;
+  const status =
+    Number.isInteger(error?.status) &&
+    error.status >= 400 &&
+    error.status <= 599
+      ? error.status
+      : 500;
+  const extraHeaders = errorResponseHeaders(error, status);
+  if (!res.headersSent) json(res, anthropicErrorPayload(error, status), status, extraHeaders);
+  else res.end();
+}
