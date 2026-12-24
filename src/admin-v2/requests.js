@@ -35,7 +35,6 @@ import {
 import { upstreamErrorView } from './accounts.js';
 
 const ANTHROPIC_MESSAGE_PATHS = ['/v1/messages', '/v1/messages/count_tokens'];
-const ALLOWED_REQUEST_PATHS = [...KNOWN_REQUEST_PATHS, ...ANTHROPIC_MESSAGE_PATHS];
 
 function isSafeCommitRejectionEntry([reason, count]) {
   return (
@@ -138,7 +137,7 @@ function requestMetadata(r) {
     else if (typeof value === 'string') {
       if (key === 'path') {
         const cleanPath = value.split(/[?#]/, 1)[0];
-        result[key] = ALLOWED_REQUEST_PATHS.includes(cleanPath) ? cleanPath : '[other endpoint]';
+        result[key] = KNOWN_REQUEST_PATHS.includes(cleanPath) ? cleanPath : '[other endpoint]';
       }
       else if (key === 'errorCode') result[key] = /^[A-Z0-9_]{1,64}$/.test(value) ? value : '[redacted]';
       else if (key === 'prefixCacheStatus') result[key] = ['hit', 'miss', 'seed', 'bypass', 'fallback', 'disabled'].includes(value) ? value : '[redacted]';

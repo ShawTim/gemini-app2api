@@ -277,8 +277,8 @@ function quotaRefreshBlockReason(a) {
   return '';
 }
 
-const NORMAL_REQUEST_PATHS = ['/v1/chat/completions', '/v1/responses', '/v1/images/generations', '/v1/music/generations', '/v1/videos/generations', '/mcp'];
-const KNOWN_REQUEST_PATHS = ['/v1/models', ...NORMAL_REQUEST_PATHS];
+const NORMAL_REQUEST_PATHS = ['/v1/chat/completions', '/v1/responses', '/v1/messages', '/v1/images/generations', '/v1/music/generations', '/v1/videos/generations', '/mcp'];
+const KNOWN_REQUEST_PATHS = ['/v1/models', ...NORMAL_REQUEST_PATHS, '/v1/messages/count_tokens'];
 const isNormalRequest = r => NORMAL_REQUEST_PATHS.includes(typeof r?.path === 'string' ? r.path.split(/[?#]/, 1)[0] : '');
 function modelEvidence(accounts = []) {
   const result = { verified: 0, rejected: 0, unverified: 0, latestVerifiedAt: null };

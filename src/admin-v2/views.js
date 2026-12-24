@@ -80,7 +80,7 @@ import {
 function setupJourney() {
   const accounts = S.accounts || S.overview.accounts || [], signedIn = accounts.some(a => a.enabled && (a.authenticationStatus === 'signed_in' || a.status === 'ready'));
   const keyCount = Number.isInteger(S.overview.keyCount) ? S.overview.keyCount : null;
-  const success = (S.overview.requests || []).find(r => (isNormalRequest(r) || r?.path?.split(/[?#]/, 1)[0] === '/v1/messages') && r.status >= 200 && r.status < 300 && !r.errorCode);
+  const success = (S.overview.requests || []).find(r => isNormalRequest(r) && r.status >= 200 && r.status < 300 && !r.errorCode);
   const inspected = Boolean(success && S.lastInspectedRequestId === success.id);
   const steps = [
     [L('Connect an account', '連接帳戶'), signedIn, L('Signed in; model access is verified separately.', '已登入；模型存取會獨立驗證。')],
@@ -324,8 +324,8 @@ function clientSnippetHelp(snippetType = S.snippet, model = S.clientModel) {
 }
 function modelsPage() {
   const options = modelOptions(); if (!options.some(([m]) => m === S.clientModel)) S.clientModel = options[0]?.[0] || '';
-  const base = location.protocol === 'file:' ? '<GATEWAY_ORIGIN>/v1' : `${location.origin}/v1`;
-  const mcpUrl = location.protocol === 'file:' ? '<GATEWAY_ORIGIN>/mcp' : `${location.origin}/mcp`;
+  const origin = location.protocol === 'file:' ? '<GATEWAY_ORIGIN>' : location.origin;
+  const base = `${origin}/v1`, clientBase = S.snippet === 'claude' ? origin : base, mcpUrl = `${origin}/mcp`;
   const mcpOn = mcpEndpointEnabled();
   const isMcpSnippet = S.snippet === 'mcp-http' || S.snippet === 'mcp-stdio';
   const modelSelect = select('client-model', options.length ? options : [['', L('No models reported', '未有回報模型')]], S.clientModel, value => {
@@ -336,7 +336,7 @@ function modelsPage() {
   modelSelect.disabled = !options.length;
   const snippetHelp = clientSnippetHelp();
   const clients = panel(L('Client setup', '客戶端設定'), L('Use a caller API key, never your admin password or Google credentials.', '請使用呼叫端 API 金鑰，切勿使用管理員密碼或 Google 憑證。'), body(el('div', { class: 'form-stack' },
-    el('div', { class: 'connection-facts' }, el('label', { for: 'client-base' }, 'Base URL', el('input', { id: 'client-base', value: base, readonly: true })), btn([icon('copy'), L('Copy URL', '複製網址')], () => copy(base), { id: 'copy-client-base' }), el('label', { for: 'client-model' }, L('Model', '模型'), modelSelect)),
+    el('div', { class: 'connection-facts' }, el('label', { for: 'client-base' }, 'Base URL', el('input', { id: 'client-base', value: clientBase, readonly: true })), btn([icon('copy'), L('Copy URL', '複製網址')], () => copy(clientBase), { id: 'copy-client-base' }), el('label', { for: 'client-model' }, L('Model', '模型'), modelSelect)),
     el('div', { class: 'connection-mcp-row' },
       el('label', { for: 'client-mcp-url' }, L('MCP Endpoint (Streamable HTTP)', 'MCP 端點（Streamable HTTP）'), el('input', { id: 'client-mcp-url', value: mcpUrl, readonly: true })),
       btn([icon('copy'), L('Copy MCP URL', '複製 MCP 網址')], () => copy(mcpUrl), { id: 'copy-client-mcp' }),
