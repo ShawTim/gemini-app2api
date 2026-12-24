@@ -40,6 +40,7 @@ const fixed = [
   ".github/workflows/ci.yml",
   ".github/workflows/docker-publish.yml",
   ".github/ISSUE_TEMPLATE/bug_report.yml",
+  ".github/ISSUE_TEMPLATE/feature_request.yml",
   ".github/ISSUE_TEMPLATE/config.yml",
   "bin/gemini-gateway",
   "src/gateway-server.mjs",

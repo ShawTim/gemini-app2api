@@ -55,3 +55,7 @@ docs/internal/
 AGENTS.md
 !extensions/antigravity/rules/AGENTS.md
 GEMINI.md
+
+# Official MCP Registry publisher tokens
+.mcpregistry_github_token
+.mcpregistry_registry_token

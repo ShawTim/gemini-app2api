@@ -5,6 +5,9 @@
 # opencode-gemini-app
 
 [![npm](https://img.shields.io/npm/v/opencode-gemini-app?logo=npm&label=opencode-gemini-app)](https://www.npmjs.com/package/opencode-gemini-app)
+[![GitHub Stars](https://img.shields.io/github/stars/ShawTim/gemini-app2api?style=social)](https://github.com/ShawTim/gemini-app2api)
+
+> Part of **[gemini-app2api](https://github.com/ShawTim/gemini-app2api)** — also includes Antigravity, Pi, OpenClaw, MCP, CLI, and a multi-account OpenAI-compatible Gateway. Star & see the [main repository](https://github.com/ShawTim/gemini-app2api).
 
 Zero-dependency native Google Gemini HTTP/2 provider plugin for **OpenCode V2/V1** (`opencode`) and **Magpie** (`usemagpie.ai`). Connect your Google Gemini subscription (**AI Pro**, **AI Ultra**, **AI Plus**, or **Free**) directly via OAuth—no external gateway daemon, no separate Admin Panel, no Docker, and zero external npm dependencies.
 
