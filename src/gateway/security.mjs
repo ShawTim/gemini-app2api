@@ -144,4 +144,33 @@ export class Security {
     if (!owner) throw fault("INVALID_API_KEY", 401);
     return owner.id;
   }
+  geminiApiOwner(req, url = null) {
+    const rawGoog = req.headers["x-goog-api-key"];
+    const rawAuth = req.headers.authorization;
+    if (rawGoog !== undefined && typeof rawGoog !== "string")
+      throw fault("INVALID_API_KEY", 401);
+    if (rawAuth !== undefined && typeof rawAuth !== "string")
+      throw fault("INVALID_API_KEY", 401);
+    const googKey = typeof rawGoog === "string" ? rawGoog.trim() : "";
+    let bearerKey = "";
+    if (typeof rawAuth === "string" && rawAuth.trim().length > 0) {
+      if (!rawAuth.startsWith("Bearer "))
+        throw fault("INVALID_API_KEY", 401);
+      bearerKey = rawAuth.slice(7).trim();
+      if (!bearerKey) throw fault("INVALID_API_KEY", 401);
+    }
+    const queryKeys =
+      url && typeof url.searchParams?.getAll === "function"
+        ? url.searchParams.getAll("key").map((k) => k.trim()).filter(Boolean)
+        : [];
+    const provided = [googKey, bearerKey, ...queryKeys].filter(Boolean);
+    if (provided.length === 0) throw fault("INVALID_API_KEY", 401);
+    for (let i = 1; i < provided.length; i++) {
+      if (!equal(provided[0], provided[i]))
+        throw fault("INVALID_API_KEY", 401);
+    }
+    const owner = this.store.authenticate(provided[0]);
+    if (!owner) throw fault("INVALID_API_KEY", 401);
+    return owner.id;
+  }
 }

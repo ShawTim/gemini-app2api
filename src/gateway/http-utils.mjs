@@ -393,7 +393,11 @@ export function validateRequestTarget(req, origin, normalizedProbeHosts) {
       : [expected.origin],
   );
   const p = url.pathname;
-  const isApiRoute = p.startsWith("/v1/") || p === "/mcp";
+  const isApiRoute =
+    p.startsWith("/v1/") ||
+    p === "/v1beta/models" ||
+    p.startsWith("/v1beta/models/") ||
+    p === "/mcp";
   const isProbeRoute =
     req.method === "GET" && (p === "/health" || p === "/ready");
   if (isProbeRoute) {
@@ -476,5 +480,54 @@ export function writeAnthropicErrorResponse(res, error) {
       : 500;
   const extraHeaders = errorResponseHeaders(error, status);
   if (!res.headersSent) json(res, anthropicErrorPayload(error, status), status, extraHeaders);
+  else res.end();
+}
+
+export function isGeminiApiPath(rawUrl) {
+  if (typeof rawUrl !== "string") return false;
+  const cut = rawUrl.search(/[?#]/);
+  const pathname = cut >= 0 ? rawUrl.slice(0, cut) : rawUrl;
+  return pathname === "/v1beta" || pathname.startsWith("/v1beta/");
+}
+
+export function geminiErrorStatus(error, status) {
+  if (status === 401) return "UNAUTHENTICATED";
+  if (status === 403) return "PERMISSION_DENIED";
+  if (status === 404) return "NOT_FOUND";
+  if (status === 412) return "FAILED_PRECONDITION";
+  if (status === 429) return "RESOURCE_EXHAUSTED";
+  if (status === 503 || status === 529) return "UNAVAILABLE";
+  if (status === 504) return "DEADLINE_EXCEEDED";
+  if (status >= 500 || error?.terminalNoOutput === true) return "INTERNAL";
+  return "INVALID_ARGUMENT";
+}
+
+export function geminiErrorPayload(error, status) {
+  const effectiveStatus =
+    Number.isInteger(status) && status >= 400 && status <= 599
+      ? status
+      : Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599
+        ? error.status
+        : 500;
+  const base = errorPayload(error).error;
+  return {
+    error: {
+      code: effectiveStatus,
+      message: base.message,
+      status: geminiErrorStatus(error, effectiveStatus),
+    },
+  };
+}
+
+export function writeGeminiErrorResponse(res, error) {
+  if (res.destroyed || res.writableEnded) return;
+  const status =
+    Number.isInteger(error?.status) &&
+    error.status >= 400 &&
+    error.status <= 599
+      ? error.status
+      : 500;
+  const extraHeaders = errorResponseHeaders(error, status);
+  if (!res.headersSent) json(res, geminiErrorPayload(error, status), status, extraHeaders);
   else res.end();
 }

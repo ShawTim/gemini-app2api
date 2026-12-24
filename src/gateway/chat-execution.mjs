@@ -9,6 +9,10 @@ import {
 import { RESPONSE_TOOL_IDENTITIES } from "../responses-tool-namespaces.mjs";
 import { normalizeAnthropicMessagesRequest } from "../anthropic-contract.mjs";
 import {
+  GEMINI_REQUEST_META,
+  normalizeGeminiGenerateContentRequest,
+} from "../gemini-api-contract.mjs";
+import {
   GATEWAY_PRE_OUTPUT_CONTINUATION_FALLBACK_CODES,
   continuationProviderOptions,
   createContinuationTurn,
@@ -20,6 +24,7 @@ import { observeNative } from "./native-diagnostic.mjs";
 import { createRequestTimings } from "./request-timings.mjs";
 import { createResponseDelivery } from "./response-delivery.mjs";
 import { createAnthropicDelivery } from "./anthropic-delivery.mjs";
+import { createGeminiDelivery } from "./gemini-api-delivery.mjs";
 import { NO_OUTPUT_FAILURES, errorPayload, effectiveMaxImages } from "./http-utils.mjs";
 
 export function createChatExecutor({
@@ -64,6 +69,16 @@ export function createChatExecutor({
         ...shared,
         allowRemoteImages: settings?.allowRemoteImages === true,
         countTokensOnly: route === "anthropic_count_tokens",
+      });
+    }
+    if (route === "gemini" || route === "gemini_count_tokens") {
+      const meta = body?.[GEMINI_REQUEST_META];
+      return normalizeGeminiGenerateContentRequest(body, {
+        ...shared,
+        pathModel: meta?.pathModel,
+        stream: route === "gemini" && (meta?.stream === true || body?.stream === true),
+        allowRemoteImages: settings?.allowRemoteImages === true,
+        countTokensOnly: route === "gemini_count_tokens",
       });
     }
     return route === "responses"
@@ -152,14 +167,22 @@ export function createChatExecutor({
           includeAnthropicThinking: Boolean(canonical.includeAnthropicThinking),
           keepaliveHeadersDelayMs,
         })
-      : createResponseDelivery(res, {
-          ...commonDeliveryOptions,
-          route,
-          includeUsage: body.stream_options?.include_usage === true,
-          parallelToolCalls: canonical.parallel_tool_calls ?? true,
-          responseToolIdentities: canonical[RESPONSE_TOOL_IDENTITIES],
-          keepaliveHeadersDelayMs: route === 'chat' ? keepaliveHeadersDelayMs : 0,
-        });
+      : route === 'gemini'
+        ? createGeminiDelivery(res, {
+            ...commonDeliveryOptions,
+            streamFormat: body?.[GEMINI_REQUEST_META]?.streamFormat ?? 'json',
+            responseModel: canonical.responseModel ?? canonical.model,
+            includeGeminiThoughts: Boolean(canonical.includeGeminiThoughts),
+            keepaliveHeadersDelayMs,
+          })
+        : createResponseDelivery(res, {
+            ...commonDeliveryOptions,
+            route,
+            includeUsage: body.stream_options?.include_usage === true,
+            parallelToolCalls: canonical.parallel_tool_calls ?? true,
+            responseToolIdentities: canonical[RESPONSE_TOOL_IDENTITIES],
+            keepaliveHeadersDelayMs: route === 'chat' ? keepaliveHeadersDelayMs : 0,
+          });
     let resolveInFlight;
     const inFlightPromise = new Promise((r) => { resolveInFlight = r; });
     state.inFlightTasks.add(inFlightPromise);
@@ -250,7 +273,8 @@ export function createChatExecutor({
         try { attemptTiming = requestTimings.startAttempt(); } catch {}
         const includeThoughts = Boolean(
           ((route === "chat" && chatStreamThoughts) ||
-            (route === "anthropic" && (chatStreamThoughts || Boolean(canonical.includeAnthropicThinking)))) &&
+            (route === "anthropic" && (chatStreamThoughts || Boolean(canonical.includeAnthropicThinking))) ||
+            (route === "gemini" && (chatStreamThoughts || Boolean(canonical.includeGeminiThoughts)))) &&
           !playground &&
           !mcp &&
           !accountTestId &&
@@ -478,6 +502,7 @@ export function createChatExecutor({
           ? "/admin/api/playground"
           : mcp ? "/mcp"
           : route === "anthropic" ? "/v1/messages"
+          : route === "gemini" ? (outputStreaming ? "/v1beta/models:streamGenerateContent" : "/v1beta/models:generateContent")
           : `/v1/${route === "responses" ? "responses" : "chat/completions"}`,
         model: canonical.model ?? "gemini-neon",
         accountId,
