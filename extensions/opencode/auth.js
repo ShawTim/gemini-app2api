@@ -819,17 +819,23 @@ export function createOpenCodeAuthHook({
 
       const { windows, tier, tierFromCache } = quotaResult;
       const tierAccountKey = accountKeyFromAuth(postAuth) || accountKey;
-      if (tierAccountKey && tier && tier !== 'unknown') {
-        if (tierFromCache && tierAccountKey === accountKey) {
-          accountState.promoteCachedTierToLegacy(tierAccountKey);
+      const rotatedCachedTier =
+        tierAccountKey && tierAccountKey !== accountKey ? accountState.getCachedTier(tierAccountKey) : null;
+      const effectiveTier = rotatedCachedTier || tier;
+      if (tierAccountKey && effectiveTier && effectiveTier !== 'unknown') {
+        if (rotatedCachedTier || tierFromCache) {
+          accountState.promoteCachedTierToLegacy(rotatedCachedTier ? tierAccountKey : accountKey);
         } else {
-          accountState.setAccountTier(tierAccountKey, tier);
+          accountState.setAccountTier(tierAccountKey, effectiveTier);
         }
       }
       const accountId = typeof postAuth.accountId === 'string' && postAuth.accountId
         ? postAuth.accountId
         : (typeof postAuth.metadata?.email === 'string' && postAuth.metadata.email ? postAuth.metadata.email : undefined);
-      const plan = tier && tier !== 'unknown' ? SUBSCRIPTION_PLAN_LABELS[tier] || tier : undefined;
+      const plan =
+        effectiveTier && effectiveTier !== 'unknown'
+          ? SUBSCRIPTION_PLAN_LABELS[effectiveTier] || effectiveTier
+          : undefined;
       return {
         ...(plan ? { plan } : {}),
         ...(accountId ? { user: accountId } : {}),
