@@ -37,11 +37,6 @@ export async function createOpenCodeSseResponse({
   let effectiveModel = requestedModel;
   const encoder = new TextEncoder();
   const streamAbort = new AbortController();
-  const onCallerAbort = () => streamAbort.abort(callerSignal?.reason || new Error('Aborted'));
-  if (callerSignal) {
-    if (callerSignal.aborted) streamAbort.abort(callerSignal.reason);
-    else callerSignal.addEventListener('abort', onCallerAbort, { once: true });
-  }
 
   let resolveStart;
   let rejectStart;
@@ -104,6 +99,7 @@ export async function createOpenCodeSseResponse({
     for (const resolve of waiters) resolve();
   };
 
+  let callerAborted = false;
   const cleanup = () => {
     if (keepaliveTimer) {
       clearInterval(keepaliveTimer);
@@ -116,8 +112,39 @@ export async function createOpenCodeSseResponse({
     if (callerSignal) callerSignal.removeEventListener('abort', onCallerAbort);
     streamAbort.signal.removeEventListener('abort', wakeDrainWaiters);
   };
+  const onCallerAbort = () => {
+    if (callerAborted) return;
+    callerAborted = true;
+    const reason = callerSignal?.reason;
+    const abortErr = Object.assign(
+      new Error(reason instanceof Error && reason.message ? reason.message : 'Request aborted'),
+      { code: 'NATIVE_TURN_ABORTED', status: 499, ...(reason !== undefined ? { cause: reason } : {}) },
+    );
+    streamClosed = true;
+    streamError = streamError || abortErr;
+    pendingChunks.length = 0;
+    pendingHead = 0;
+    pendingBytes = 0;
+    pendingTextChunks.length = 0;
+    pendingTextBytes = 0;
+    pendingToolCalls.length = 0;
+    cleanup();
+    if (!startSettled) {
+      rejectStart(abortErr);
+    } else if (streamController) {
+      try {
+        streamController.error(reason instanceof Error ? reason : abortErr);
+      } catch {}
+    }
+    streamAbort.abort(reason || abortErr);
+    wakeDrainWaiters();
+  };
   streamAbort.signal.addEventListener('abort', wakeDrainWaiters, { once: true });
-  if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+  if (callerSignal) {
+    if (callerSignal.aborted) onCallerAbort();
+    else callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+  if (!callerAborted && Number.isFinite(timeoutMs) && timeoutMs > 0) {
     deadlineTimer = setTimeout(() => {
       streamAbort.abort(
         Object.assign(new Error('OpenCode stream timeout'), { code: 'REQUEST_DEADLINE', status: 504 }),
@@ -283,11 +310,13 @@ export async function createOpenCodeSseResponse({
   };
 
   const commitAndFlushPrefix = async () => {
+    if (streamClosed) return;
     ensureRoleSent();
     if (pendingTextChunks.length > 0) {
       const chunks = pendingTextChunks.splice(0, pendingTextChunks.length);
       pendingTextBytes = 0;
       for (const text of chunks) {
+        if (streamClosed) return;
         publishedBytes += Buffer.byteLength(text, 'utf8');
         await sendDeltaChunk({ content: text }, null);
       }
@@ -296,6 +325,7 @@ export async function createOpenCodeSseResponse({
 
   const flushToolCalls = async (calls) => {
     for (const call of calls) {
+      if (streamClosed) return;
       const index = toolCallCount++;
       publishedBytes += Buffer.byteLength(JSON.stringify(call), 'utf8');
       await sendDeltaChunk({ tool_calls: [{ index, ...call }] }, null);
@@ -359,15 +389,22 @@ export async function createOpenCodeSseResponse({
       });
       activeStreamContinuationTurn = continuationTurn;
       effectiveStreamPromptChars = resolveEffectivePromptChars(continuationTurn, canonicalPromptChars);
+      if (result?.continuationHandle?.conversationId) {
+        observedStreamConversations.add(result.continuationHandle.conversationId);
+      }
+      if (streamClosed) return;
 
       await commitAndFlushPrefix();
       pendingToolCalls.length = 0;
+      if (streamClosed) return;
       if (Array.isArray(result.calls) && result.calls.length > 0) {
         await flushToolCalls(result.calls);
       }
+      if (streamClosed) return;
       const finishReason = toolCallCount > 0 ? 'tool_calls' : 'stop';
       const annotations = result.annotations?.length ? toChatAnnotations(result.annotations) : null;
       await sendDeltaChunk(annotations ? { annotations } : {}, finishReason);
+      if (streamClosed) return;
       if (includeUsage) {
         const usage = estimateUsage({
           promptChars: effectiveStreamPromptChars,
@@ -378,12 +415,10 @@ export async function createOpenCodeSseResponse({
         });
         await sendUsageChunk(usage);
       }
+      if (streamClosed) return;
       await pushSse('data: [DONE]\n\n');
       if (!streamClosed && !streamError && !streamAbort.signal.aborted && !result.incomplete) {
         continuationTurn?.commit(result, { incomplete: false });
-      }
-      if (result?.continuationHandle?.conversationId) {
-        observedStreamConversations.add(result.continuationHandle.conversationId);
       }
     } catch (err) {
       if (err?.code === 'SLOW_CONSUMER_BUFFER_LIMIT' || streamError?.code === 'SLOW_CONSUMER_BUFFER_LIMIT') {

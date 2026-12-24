@@ -78,6 +78,10 @@ export function createOpenCodeFetch({
     throw new TypeError('resolveAccessToken is required');
   }
   const blobCache = providedBlobCache || createImageBlobCache();
+  const effectiveOpenTurn =
+    openTurn === defaultOpenDirectTurn
+      ? (token, turnOpts) => defaultOpenDirectTurn(token, turnOpts, { env })
+      : openTurn;
   const prefixCacheEnabled = Boolean(prefixCache);
   let continuationCache = providedContinuationCache;
   const managedCleanup = providedAutoCleanup
@@ -370,7 +374,7 @@ export function createOpenCodeFetch({
         const provider = new NativeDirectProvider(
           { getValidAccessToken: async () => currentToken },
           {
-            openTurn,
+            openTurn: effectiveOpenTurn,
             ...(uploadImages ? { uploadImages } : {}),
             blobCache: activeBlobCache,
             ...(resolvedClientInstanceId ? { clientInstanceId: resolvedClientInstanceId } : {}),
@@ -420,6 +424,7 @@ export function createOpenCodeFetch({
                     holdSoftErrorPrefix: Boolean(payload.stream),
                     includeThoughts: Boolean(streamThoughts),
                     deferToolCalls: true,
+                    rejectParallelCallSalvage: true,
                     signal,
                     recoveryCode,
                     recoveryReason,
@@ -442,6 +447,7 @@ export function createOpenCodeFetch({
                 holdSoftErrorPrefix: Boolean(payload.stream),
                 includeThoughts: Boolean(streamThoughts),
                 deferToolCalls: true,
+                rejectParallelCallSalvage: true,
                 signal,
                 recoveryCode,
                 recoveryReason,

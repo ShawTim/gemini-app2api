@@ -340,7 +340,7 @@ test('OpenCode SSE vs JSON parity (#68): holds <=2 KiB prefix and pending tool c
     }
   }
 
-  // Unrecovered parallel_tool_calls: false failure returns HTTP 502 JSON error (never salvages half a forbidden parallel batch)
+  // Unrecovered & interrupted parallel_tool_calls: false failures return HTTP 502 JSON error (never salvage Call A on retry exhaustion or timeout)
   for (const stream of [false, true]) {
     let attempts = 0;
     const fn = createOpenCodeFetch(fnOpts('par-fail', () => { attempts++; return makeOkTurn(`${callBlock('read_file', 'a.js')}\n${callBlock('read_file', 'b.js')}`); }));
@@ -348,6 +348,20 @@ test('OpenCode SSE vs JSON parity (#68): holds <=2 KiB prefix and pending tool c
     assert.equal(attempts, 3);
     assert.equal(res.status, 502);
     assert.equal((await res.json()).error.code, 'PARALLEL_TOOL_CALLS_DISABLED');
+
+    const stallFn = createOpenCodeFetch({
+      ...fnOpts('par-stall', () => ({
+        cancel() {},
+        events: (async function* () {
+          yield { type: 'frame', bytes: makeFrame(`${callBlock('read_file', 'a.js')}\n${callBlock('read_file', 'b.js')}`, { complete: false }) };
+          await new Promise(() => {});
+        })(),
+      })),
+      timeoutMs: 60,
+    });
+    const stallRes = await postChat(stallFn, { model: 'gemini-neon', stream, tools, parallel_tool_calls: false, messages: [{ role: 'user', content: 'stall two' }] });
+    assert.equal(stallRes.status, stream ? 502 : 504, `interrupted parallel_tool_calls:false stream=${stream} must not salvage Call A`);
+    assert.equal((await stallRes.json()).error.code, stream ? 'PARALLEL_TOOL_CALLS_DISABLED' : 'NATIVE_TURN_TIMEOUT');
   }
 
   // 1d: short prefix (<2 KiB) followed by unrecovered upstream HTTP status (503 / 429) returns genuine HTTP error status JSON
@@ -489,4 +503,56 @@ test('OpenCode SSE prefix commit boundary (#68): >2 KiB live streaming disables 
   assert.equal(softFailOpens, 2);
   assert.equal(softFailRes.status, 502);
   assert.equal((await softFailRes.json()).error.code, 'NATIVE_SOFT_ERROR_RESPONSE');
+
+  // 5. External callerSignal abort during post-validation staged SSE flush stops immediately without emitting remaining calls or [DONE]
+  const abortCtrl = new AbortController();
+  const pausedFlushFetch = createOpenCodeFetch({
+    resolveAccessToken: async () => 'tok-68-abort-flush',
+    autoDeleteConversations: false,
+    keepaliveMs: 0,
+    sseHighWaterBytes: 128,
+    sseMaxBufferedBytes: 64 * 1024,
+    openTurn: () => makeTurnFromFrames([
+      { type: 'frame', bytes: makeFrame('B'.repeat(400), { complete: false }) },
+      { type: 'frame', bytes: makeFrame(`${'B'.repeat(400)}\n${'C'.repeat(400)}\n\`\`\`tool_call\n{"name":"x","arguments":{}}\n\`\`\``, { complete: true }) },
+    ]),
+  });
+  const pausedRes = await postChat(
+    pausedFlushFetch,
+    {
+      model: 'gemini-neon', stream: true,
+      tools: [{ type: 'function', function: { name: 'x', parameters: { type: 'object', properties: {} } } }],
+      messages: [{ role: 'user', content: 'abort post-validation flush' }],
+    },
+    { signal: abortCtrl.signal },
+  );
+  assert.equal(pausedRes.status, 200);
+  abortCtrl.abort(new Error('caller cancelled during staged flush'));
+  const pausedReader = pausedRes.body.getReader();
+  let leakedAfterAbort = '';
+  const abortDec = new TextDecoder();
+  await assert.rejects(async () => {
+    for (;;) {
+      const { value, done } = await pausedReader.read();
+      if (done) break;
+      leakedAfterAbort += abortDec.decode(value, { stream: true });
+    }
+  }, /caller cancelled during staged flush/);
+  assert.doesNotMatch(leakedAfterAbort, /"tool_calls"|\[DONE\]/);
+
+  // 6. Pre-aborted callerSignal returns HTTP 499 JSON immediately, and default openTurn wrapper dispatches defaultOpenDirectTurn offline
+  const preAborted = new AbortController();
+  preAborted.abort(new Error('pre-aborted'));
+  const preAbortRes = await postChat(pausedFlushFetch, { model: 'gemini-neon', stream: true, messages: [{ role: 'user', content: 'abort' }] }, { signal: preAborted.signal });
+  assert.equal(preAbortRes.status, 499);
+  assert.equal((await preAbortRes.json()).error.code, 'NATIVE_TURN_ABORTED');
+
+  const envDefaultTurnFetch = createOpenCodeFetch({
+    resolveAccessToken: async () => 'invalid token with spaces',
+    autoDeleteConversations: false,
+    env: { OPENCODE_GEMINI_REQUEST_GZIP: '1' },
+  });
+  const envRes = await postChat(envDefaultTurnFetch, { model: 'gemini-neon', stream: true, messages: [{ role: 'user', content: 'offline default turn' }] });
+  assert.equal(envRes.status, 503);
+  assert.equal((await envRes.json()).error.code, 'NATIVE_CREDENTIAL_REQUIRED');
 });
