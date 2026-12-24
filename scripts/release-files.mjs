@@ -70,6 +70,7 @@ const fixed = [
   ".github/workflows/ci.yml",
   ".github/workflows/docker-publish.yml",
   ".github/workflows/mcp-registry.yml",
+  ".github/workflows/pages.yml",
   ".github/ISSUE_TEMPLATE/bug_report.yml",
   ".github/ISSUE_TEMPLATE/feature_request.yml",
   ".github/ISSUE_TEMPLATE/config.yml",

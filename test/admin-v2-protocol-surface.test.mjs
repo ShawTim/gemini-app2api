@@ -261,3 +261,42 @@ test('API keys, Client setup, Overview, and Quick Connect surface all 4 protocol
   findNodes(accountsApp, n => n.id === 'preset-gemini')[0].listeners.click();
   assert.equal(f.S.preset, 'gemini');
 });
+
+test('static GitHub Pages demo auto-enables DEMO, uses 127.0.0.1:18989 in snippets, hides Exit demo/logout, and boots healthy', () => {
+  for (const opts of [
+    { location: { hostname: 'shawtim.github.io', origin: 'https://shawtim.github.io', href: 'https://shawtim.github.io/gemini-app2api/', search: '' } },
+    { staticDemoMeta: true, location: { hostname: 'demo.example.com', origin: 'https://demo.example.com', href: 'https://demo.example.com/', search: '' } },
+  ]) {
+    const f = instrumentDom(fixture(false, undefined, opts));
+    assert.equal(f.STATIC_DEMO, true);
+    assert.equal(f.DEMO, true);
+    assert.equal(f.gatewayOrigin(), 'http://127.0.0.1:18989');
+    assert.equal(f.gatewayBaseUrl(), 'http://127.0.0.1:18989/v1');
+    assert.equal(f.gatewayMcpUrl(), 'http://127.0.0.1:18989/mcp');
+
+    f.S.overview = f.makeDemo();
+    f.S.accounts = f.S.overview.accounts;
+    f.S.keys = f.S.overview.keys.filter(k => !k.revokedAt);
+    assert.equal(f.versionTag(), 'demo');
+    assert.equal(f.S.accounts[0].terms?.status, 'accepted');
+    assert.equal(f.S.accounts[0].routingEligible, true);
+    assert.ok(f.S.accounts.slice(0, 3).every(a => a.quota?.usageRows?.length === 2 && a.quota.remainingPercent === null));
+    assert.equal(f.historyChecks.size, 3);
+    assert.equal(f.memoryChecks.size, 3);
+    assert.ok([...f.historyChecks.values()].every(v => v.enabled === true));
+    assert.ok([...f.memoryChecks.values()].every(v => v.enabled === false));
+
+    for (const tab of ['curl', 'claude', 'gemini', 'mcp-http']) {
+      f.S.snippet = tab;
+      const snip = f.snippet();
+      assert.match(snip, /http:\/\/127\.0\.0\.1:18989/);
+      assert.doesNotMatch(snip, /github\.io|demo\.example\.com/);
+    }
+    const app = renderRoute(f, 'accounts');
+    assert.equal(findNodes(app, n => n.id === 'logout').length, 0);
+    const selfHost = findNodes(app, n => n.id === 'demo-self-host')[0];
+    assert.ok(selfHost);
+    assert.equal(selfHost.attrs.href, 'https://github.com/ShawTim/gemini-app2api#quick-start');
+    assert.doesNotMatch(collectTexts(app).join(' '), /Exit demo/);
+  }
+});

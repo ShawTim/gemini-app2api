@@ -37,6 +37,7 @@ import {
   metric,
   latencyChart,
   versionTag,
+  gatewayOrigin,
   gatewayBaseUrl,
   gatewayMcpUrl,
   mcpEndpointEnabled,
@@ -230,7 +231,7 @@ async function copyClientExample() {
 }
 function modelsPage() {
   const options = modelOptions(); if (!options.some(([m]) => m === S.clientModel)) S.clientModel = options[0]?.[0] || '';
-  const origin = location.protocol === 'file:' ? '<GATEWAY_ORIGIN>' : location.origin;
+  const origin = gatewayOrigin('<GATEWAY_ORIGIN>');
   const isOriginCli = S.snippet === 'claude' || S.snippet === 'gemini';
   const base = `${origin}/v1`, clientBase = isOriginCli ? origin : base, mcpUrl = `${origin}/mcp`;
   const mcpOn = mcpEndpointEnabled();
@@ -376,7 +377,7 @@ async function toggleRevealKey(k) {
 }
 function keysPage() {
   const keys = S.keys === null ? null : S.keys.filter(k => !k.revokedAt);
-  const origin = location.protocol === 'file:' ? '<GATEWAY_ORIGIN>' : location.origin;
+  const origin = gatewayOrigin('<GATEWAY_ORIGIN>');
   const base = `${origin}/v1`, mcpUrl = `${origin}/mcp`;
   const mcpOn = mcpEndpointEnabled();
   const endpointItem = (eyebrowText, url, btnText, btnId, hintText, extra = null) =>

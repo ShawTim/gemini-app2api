@@ -3,7 +3,10 @@
 import { bindLangState, L, t } from './i18n.js';
 
 const $ = id => document.getElementById(id);
-const DEMO = new URLSearchParams(location.search).get('demo') === '1';
+const STATIC_DEMO =
+  /(?:^|\.)github\.io$/i.test(location.hostname || '') ||
+  Boolean(document.querySelector?.('meta[name="gemini-admin-static-demo"][content="1"]'));
+const DEMO = STATIC_DEMO || new URLSearchParams(location.search).get('demo') === '1';
 const pref = key => { try { return localStorage.getItem(key); } catch { return null; } };
 const savePref = (key, value) => { try { localStorage.setItem(key, value); } catch { /* Storage is optional. */ } };
 const savedLang = pref('gemini_lang') || '';
@@ -40,6 +43,7 @@ const editableSettings = ['timeoutMs', 'maxConcurrent', 'maxRequestImages', 'que
 // Acyclic callback registry populated by higher-level modules at module load time.
 const hooks = {
   demoApi: null,
+  syncDemoPrivacy: () => {},
   render: () => {},
   updateContent: () => {},
   refresh: () => Promise.resolve(),
@@ -233,12 +237,17 @@ function brandMark() {
 function versionTag() {
   const raw = String(S.overview?.version || '').trim();
   if (!raw) return '';
+  if (raw === 'demo') return 'demo';
   return raw.startsWith('v') ? raw : `v${raw}`;
 }
 function brand(showVersion = false) { const v = showVersion ? versionTag() : ''; return el('div', { class: 'brand' }, brandMark(), el('div', {}, el('strong', {}, 'Gemini App2API'), el('small', {}, L('Operations console', '營運管理台'))), v && el('span', { class: 'version-pill' }, v)); }
 
-function gatewayBaseUrl() { return location.protocol === 'file:' ? 'http://127.0.0.1:18989/v1' : `${location.origin}/v1`; }
-function gatewayMcpUrl() { return location.protocol === 'file:' ? 'http://127.0.0.1:18989/mcp' : `${location.origin}/mcp`; }
+function gatewayOrigin(fallback = 'http://127.0.0.1:18989') {
+  if (STATIC_DEMO) return 'http://127.0.0.1:18989';
+  return location.protocol === 'file:' ? fallback : location.origin;
+}
+function gatewayBaseUrl() { return `${gatewayOrigin('http://127.0.0.1:18989')}/v1`; }
+function gatewayMcpUrl() { return `${gatewayOrigin('http://127.0.0.1:18989')}/mcp`; }
 function mcpEndpointEnabled() { return (S.settings?.mcpEnabled ?? S.overview?.settings?.mcpEnabled) !== false; }
 
 const accountName = id => (S.accounts || S.overview?.accounts || []).find(a => a.id === id)?.label || id || '—';
@@ -583,7 +592,7 @@ function presetSnippetText(preset = S.preset) {
   return `model = "gemini-neon" # 256k Pro (~1.6-2x quota vs gemini-helium)\nmodel_provider = "gemini_app2api"\n[model_providers.gemini_app2api]\nbase_url = ${JSON.stringify(base)}\nenv_key = "GEMINI_GATEWAY_KEY"\nwire_api = "responses"`;
 }
 function snippet() {
-  const origin = location.protocol === 'file:' ? '<GATEWAY_ORIGIN>' : location.origin;
+  const origin = gatewayOrigin('<GATEWAY_ORIGIN>');
   const base = `${origin}/v1`, mcpUrl = `${origin}/mcp`;
   const model = S.clientModel || '<MODEL_ID>';
   const thinkingLevel = playgroundThinkingLevel(model);
@@ -626,6 +635,7 @@ function clientSnippetHelp(snippetType = S.snippet, model = S.clientModel) {
 
 export {
   $,
+  STATIC_DEMO,
   DEMO,
   pref,
   savePref,
@@ -673,6 +683,7 @@ export {
   brandMark,
   versionTag,
   brand,
+  gatewayOrigin,
   gatewayBaseUrl,
   gatewayMcpUrl,
   mcpEndpointEnabled,
