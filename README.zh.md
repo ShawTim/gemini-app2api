@@ -4,9 +4,9 @@
 
 # Gemini App2API
 
-**1 個 Google Gemini 訂閱帳戶 → 同時驅動 Claude Code、Codex CLI、Gemini CLI、OpenCode／Magpie 與 MCP 多模態側邊工具。**
+**1 個 Google Gemini 訂閱帳戶 → 四協定寫碼閘道＋一站式多模態生成中心（生圖 · 音樂 · 影片 · PDF）。**
 
-自架 **純 Node.js 四協定閘道**（`/v1/*`、`/v1/messages`、`/v1beta/models/*`、`/mcp`）＋ **6 個免伺服器原生插件／CLI**，以標準 Google OAuth 直連原生 HTTP/2。零執行期依賴、經校驗的 Gemini 4 模型歸因（`gemini-neon`、`gemini-carbon`、`gemini-helium`、`gemini-auto`）、多帳戶池化與自動容錯、`1014` 純記憶體前綴快取，並內建 **Nano Banana** 生圖／改圖、**Lyria 3.5** 音樂、**Veo** MP4/GIF 影片及圖生片與並行 PDF／媒體閱讀。
+自架 **純 Node.js 四協定閘道**（`/v1/*`、`/v1/messages`、`/v1beta/models/*`、`/mcp`）＋ **6 個免伺服器原生插件／CLI**，以標準 Google OAuth 直連原生 HTTP/2。零執行期依賴、經校驗的 Gemini 4 模型歸因（`gemini-neon`、`gemini-carbon`、`gemini-helium`、`gemini-auto`）、多帳戶池化與自動容錯、`1014` 純記憶體前綴快取，並內建 **Nano Banana** 生圖／改圖、**Lyria 3.5** 音樂、**Veo** MP4/GIF 影片及圖生片與並行 PDF／音訊／影片閱讀。
 
 [![線上互動示範](https://img.shields.io/badge/Live%20Demo-%E7%B7%9A%E4%B8%8A%E4%BA%92%E5%8B%95%E7%AE%A1%E7%90%86%E5%8F%B0-0A84FF?style=for-the-badge)](https://shawtim.github.io/gemini-app2api/)
 [![CI](https://github.com/ShawTim/gemini-app2api/actions/workflows/ci.yml/badge.svg)](https://github.com/ShawTim/gemini-app2api/actions/workflows/ci.yml)
@@ -16,7 +16,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-64748B)](LICENSE)
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ShawTim)
 
-[English](README.md) · **繁體中文** · [简体中文](README.zh-CN.md) · [**線上示範**](https://shawtim.github.io/gemini-app2api/) · [快速開始](#quick-start) · [連接客戶端](#connect-your-client) · [帳戶私隱](#account-privacy) · [模型與配額](#quota-consumption) · [API 參考](docs/API_SUPPORT.md) · [維運指南](docs/OPERATIONS.md)
+[English](README.md) · **繁體中文** · [简体中文](README.zh-CN.md) · [**線上示範**](https://shawtim.github.io/gemini-app2api/) · [快速開始](#quick-start) · [多模態中心](#multimodal-hub) · [連接客戶端](#connect-your-client) · [帳戶私隱](#account-privacy) · [模型與配額](#quota-consumption) · [API 參考](docs/API_SUPPORT.md) · [維運指南](docs/OPERATIONS.md)
 
 </div>
 
@@ -144,6 +144,28 @@ export GATEWAY_ADMIN_PASSWORD && docker compose up -d --build
 送出前請移除密碼與金鑰，管理台切勿公開，不用 MCP 請停用 `/mcp`。另註：`native_search: true` 一律以 `gemini-auto` 執行。詳見[安全政策](SECURITY.md)。
 
 </details>
+
+---
+
+<a id="multimodal-hub"></a>
+## 一站式多模態生成與閱讀中心
+
+有別於一般純文字 API 代理，**Gemini App2API** 將你的 Gemini 訂閱直接變成統一的**多模態創作與分析站台**，同一套零依賴架構同時覆蓋 REST API、MCP 工具與獨立 CLI：
+
+| 能力 | 原生引擎 | 閘道 REST API | MCP 工具 | 獨立 CLI |
+|---|---|---|---|---|
+| **生圖與改圖** | **Nano Banana** *（零紀錄臨時對話）* | `POST /v1/images/generations` | `gemini_generate_image` | `gemini-app image` |
+| **音樂生成** | **Lyria 3.5** *（MP3 / MP4，臨時對話）* | `POST /v1/music/generations` | `gemini_generate_music` | `gemini-app music` |
+| **影片與圖生片** | **Veo** *（16:9 / 9:16 MP4 & GIF；自動清理）* | `POST /v1/videos/generations` | `gemini_generate_video` | `gemini-app video` |
+| **原生多媒體閱讀** | 並行 HTTP/2 *（單次 `256` 檔／每檔 `20 MiB`）* | `/v1/*`、`/v1/messages`、`/v1beta` | `ask_gemini` | `-i` · `--pdf` · `-f` |
+| **網頁搜尋與 YouTube** | Google 搜尋＋選用 YouTube 影片摘要 | `native_search: true` / `googleSearch` | `gemini_search` · `gemini_youtube` | `gemini-app search` |
+
+```sh
+# 經同一個本機閘道直接生成圖片（Nano Banana）、音樂（Lyria 3.5）與影片（Veo）
+curl -fsS http://127.0.0.1:18989/v1/images/generations -H "Authorization: Bearer $GEMINI_GATEWAY_KEY" -H "Content-Type: application/json" -d '{"prompt":"Minimalist isometric server rack at dusk"}'
+curl -fsS http://127.0.0.1:18989/v1/music/generations  -H "Authorization: Bearer $GEMINI_GATEWAY_KEY" -H "Content-Type: application/json" -d '{"prompt":"Warm lo-fi synth beat for late-night coding"}'
+curl -fsS http://127.0.0.1:18989/v1/videos/generations -H "Authorization: Bearer $GEMINI_GATEWAY_KEY" -H "Content-Type: application/json" -d '{"prompt":"Slow drone pan over a misty mountain ridge","aspect_ratio":"16:9"}'
+```
 
 ---
 

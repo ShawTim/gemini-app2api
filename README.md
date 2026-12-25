@@ -4,9 +4,9 @@
 
 # Gemini App2API
 
-**1 Google Gemini subscription → Claude Code, Codex CLI, Gemini CLI, OpenCode/Magpie & MCP multimodal sidecar.**
+**1 Google Gemini subscription → 4-protocol coding gateway & all-in-one multimodal generation hub (Image · Music · Video · PDF).**
 
-Self-hosted **4-protocol Node.js gateway** (`/v1/*`, `/v1/messages`, `/v1beta/models/*`, `/mcp`) + **6 zero-server native plugins/CLI** over direct Google OAuth HTTP/2. Zero runtime dependencies, verified Gemini 4 model attribution (`gemini-neon`, `gemini-carbon`, `gemini-helium`, `gemini-auto`), multi-account failover, `1014` RAM prefix cache, plus native **Nano Banana** images, **Lyria 3.5** music, **Veo** MP4/GIF video & I2V, and parallel PDF/media reading.
+Self-hosted **4-protocol Node.js gateway** (`/v1/*`, `/v1/messages`, `/v1beta/models/*`, `/mcp`) + **6 zero-server native plugins/CLI** over direct Google OAuth HTTP/2. Zero runtime dependencies, verified Gemini 4 model attribution (`gemini-neon`, `gemini-carbon`, `gemini-helium`, `gemini-auto`), multi-account failover, `1014` RAM prefix cache, and native **Nano Banana** image gen/edit, **Lyria 3.5** music, **Veo** MP4/GIF video & image-to-video, and parallel PDF/audio/video reading.
 
 [![Live Interactive Demo](https://img.shields.io/badge/Live%20Demo-Admin%20V2%20Console-0A84FF?style=for-the-badge)](https://shawtim.github.io/gemini-app2api/)
 [![CI](https://github.com/ShawTim/gemini-app2api/actions/workflows/ci.yml/badge.svg)](https://github.com/ShawTim/gemini-app2api/actions/workflows/ci.yml)
@@ -16,7 +16,7 @@ Self-hosted **4-protocol Node.js gateway** (`/v1/*`, `/v1/messages`, `/v1beta/mo
 [![License: MIT](https://img.shields.io/badge/license-MIT-64748B)](LICENSE)
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ShawTim)
 
-**English** · [繁體中文](README.zh.md) · [简体中文](README.zh-CN.md) · [**Live Demo**](https://shawtim.github.io/gemini-app2api/) · [Quick Start](#quick-start) · [Connect Client](#connect-your-client) · [Account Privacy](#account-privacy) · [Models & Quota](#quota-consumption) · [API Reference](docs/API_SUPPORT.md) · [Operations](docs/OPERATIONS.md)
+**English** · [繁體中文](README.zh.md) · [简体中文](README.zh-CN.md) · [**Live Demo**](https://shawtim.github.io/gemini-app2api/) · [Quick Start](#quick-start) · [Multimodal Hub](#multimodal-hub) · [Connect Client](#connect-your-client) · [Account Privacy](#account-privacy) · [Models & Quota](#quota-consumption) · [API Reference](docs/API_SUPPORT.md) · [Operations](docs/OPERATIONS.md)
 
 </div>
 
@@ -144,6 +144,28 @@ Check **every account** in your pool (including failover accounts):
 Keep secrets out of prompts, keep Admin private, and disable `/mcp` if unused. Note: `native_search: true` always runs on `gemini-auto`. See [Security](SECURITY.md).
 
 </details>
+
+---
+
+<a id="multimodal-hub"></a>
+## All-in-One Multimodal Generation & Reading Hub
+
+Unlike text-only API proxies, **Gemini App2API** turns your Gemini subscription into a unified **multimodal creation & analysis hub** accessible via REST API, MCP tools, or Unix CLI — with zero extra API keys or dependencies:
+
+| Capability | Upstream Engine | Gateway REST API | MCP Tool | Standalone CLI |
+|---|---|---|---|---|
+| **Image Generation & Editing** | **Nano Banana** *(zero-history temp chat)* | `POST /v1/images/generations` | `gemini_generate_image` | `gemini-app image` |
+| **Music Generation** | **Lyria 3.5** *(MP3 / MP4, temp chat)* | `POST /v1/music/generations` | `gemini_generate_music` | `gemini-app music` |
+| **Video & Image-to-Video** | **Veo** *(16:9 / 9:16 MP4 & GIF; auto-cleanup)* | `POST /v1/videos/generations` | `gemini_generate_video` | `gemini-app video` |
+| **Native Media Reading** | Parallel HTTP/2 *(`256` files / `20 MiB` ea)* | `/v1/*`, `/v1/messages`, `/v1beta` | `ask_gemini` | `-i` · `--pdf` · `-f` |
+| **Web Search & YouTube** | Google Search + opt-in YouTube summary | `native_search: true` / `googleSearch` | `gemini_search` · `gemini_youtube` | `gemini-app search` |
+
+```sh
+# Generate an image (Nano Banana), song (Lyria 3.5), or video (Veo) from the same local gateway
+curl -fsS http://127.0.0.1:18989/v1/images/generations -H "Authorization: Bearer $GEMINI_GATEWAY_KEY" -H "Content-Type: application/json" -d '{"prompt":"Minimalist isometric server rack at dusk"}'
+curl -fsS http://127.0.0.1:18989/v1/music/generations  -H "Authorization: Bearer $GEMINI_GATEWAY_KEY" -H "Content-Type: application/json" -d '{"prompt":"Warm lo-fi synth beat for late-night coding"}'
+curl -fsS http://127.0.0.1:18989/v1/videos/generations -H "Authorization: Bearer $GEMINI_GATEWAY_KEY" -H "Content-Type: application/json" -d '{"prompt":"Slow drone pan over a misty mountain ridge","aspect_ratio":"16:9"}'
+```
 
 ---
 
