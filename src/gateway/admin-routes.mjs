@@ -355,6 +355,7 @@ export function createAdminRouteHandler({
       if (req.aborted || res.destroyed) return;
       accounts.update(acc[1], body);
       invalidateProviderSessions();
+      admission.pump();
       auditEvent("account.updated", acc[1]);
       return json(res, { ok: true });
     }

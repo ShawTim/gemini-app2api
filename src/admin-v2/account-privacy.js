@@ -19,6 +19,7 @@ import {
   restoreDisplacedAccountFocus,
   keepDrawerFocus,
   accountDisplayName,
+  accountPriorityValue,
   quotaRefreshBlockReason,
   safeError,
   api,
@@ -378,8 +379,20 @@ function accountStatusStrip(a) {
   const shortPlan = officialOk ? compactSubscriptionLabel(sub) : (checkingPlan ? '…' : '?');
   const fullPlan = officialOk ? subscriptionLabel(sub) : (checkingPlan ? L('Checking plan…', '查詢訂閱中…', '查询订阅中…') : L('Plan unknown', '訂閱未確認', '订阅未确认'));
   const planKey = accountSubscriptionKey(a);
+  const priority = accountPriorityValue(a);
+  const priorityPill = priority !== 0
+    ? el('span', {
+      class: 'priority-pill number',
+      'data-priority-pill': '',
+      'data-priority-band': priority > 0 ? 'high' : 'low',
+      title: priority > 0
+        ? L(`Routing priority +${priority} (preferred over lower-priority accounts)`, `路由優先級 +${priority}（優先於較低優先級帳戶）`, `路由优先级 +${priority}（优先于较低优先级账户）`)
+        : L(`Routing priority ${priority} (backup behind higher-priority accounts)`, `路由優先級 ${priority}（作為較高優先級帳戶的備用）`, `路由优先级 ${priority}（作为较高优先级账户的备用）`),
+    }, priority > 0 ? `↑ +${priority}` : `↓ ${priority}`)
+    : null;
   return el('span', { class: 'account-status-strip', 'data-status-strip': a.id },
-    el('span', { class: 'plan-pill', 'data-plan-tier': planKey, title: fullPlan }, shortPlan));
+    el('span', { class: 'plan-pill', 'data-plan-tier': planKey, title: fullPlan }, shortPlan),
+    priorityPill);
 }
 
 function paintStatus(id) {

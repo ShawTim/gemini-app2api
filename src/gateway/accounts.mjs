@@ -11,6 +11,7 @@ import {
   refreshNativeCredential,
 } from "../../native-wire/oauth-loopback.mjs";
 import { fault } from "./state.mjs";
+import { normalizeAccountPriority } from "./routing-policy.mjs";
 import { ensureConnectAttemptTimeout } from "./native-transport.mjs";
 import { identifyGoogleAccount, validateIdentity } from "./oauth-identity.mjs";
 import {
@@ -183,6 +184,7 @@ export class Accounts {
       id: a.id,
       label: a.label,
       enabled: a.enabled,
+      priority: normalizeAccountPriority(a.priority),
       status: !a.enabled
         ? "disabled"
         : (a.status ?? (a.refreshToken ? "ready" : "login_required")),
@@ -622,25 +624,21 @@ export class Accounts {
   }
   update(id, input) {
     const a = this.record(id);
-    if (
-      !input ||
-      typeof input !== "object" ||
-      Array.isArray(input) ||
-      Object.keys(input).some((k) => !["label", "enabled"].includes(k))
-    )
+    if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some((k) => !["label", "enabled", "priority"].includes(k)))
       throw fault("INVALID_ACCOUNT_UPDATE");
-    if (input.enabled !== undefined && typeof input.enabled !== "boolean")
-      throw fault("INVALID_ACCOUNT_UPDATE");
-    if (
-      input.label !== undefined &&
-      (typeof input.label !== "string" ||
-        !input.label.trim() ||
-        input.label.length > 80)
-    )
+    if (input.enabled !== undefined && typeof input.enabled !== "boolean") throw fault("INVALID_ACCOUNT_UPDATE");
+    if (input.label !== undefined && (typeof input.label !== "string" || !input.label.trim() || input.label.length > 80))
       throw fault("INVALID_ACCOUNT_LABEL");
+    const hasPriority = Object.hasOwn(input, "priority") && input.priority !== undefined;
+    const priority = hasPriority ? normalizeAccountPriority(input.priority, { allowNull: true }) : null;
+    const prev = { enabled: a.enabled, label: a.label, hasPriority: Object.hasOwn(a, "priority"), priority: a.priority };
     if (input.enabled !== undefined) a.enabled = input.enabled;
     if (input.label !== undefined) a.label = input.label.trim();
-    this.store.save();
+    if (hasPriority) { if (priority === 0) delete a.priority; else a.priority = priority; }
+    try { this.store.save(); } catch (err) {
+      if (!err?.stateCommitted) { a.enabled = prev.enabled; a.label = prev.label; if (prev.hasPriority) a.priority = prev.priority; else delete a.priority; }
+      throw err;
+    }
   }
   getClientInstanceId(id) {
     if (typeof id !== "string" || !id) return null;
