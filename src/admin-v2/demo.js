@@ -70,7 +70,7 @@ function makeDemo() {
   const accounts = [
     {
       id: 'acct_primary', label: 'Primary workspace', enabled: true, priority: 0, status: 'ready', authenticationStatus: 'signed_in', cooldownUntil: null, lastUsedAt: ago(12), inFlight: STATIC_DEMO ? 1 : 2, requests: 1842, successes: STATIC_DEMO ? 1833 : 1832, failures: 8,
-      demoHistory: true, demoMemory: false,
+      demoHistory: true, demoMemory: false, demoWatermark: false,
       quota: STATIC_DEMO ? demoUsage(0) : { source: 'unknown', remainingPercent: null, updatedAt: null },
       subscription: { source: 'official', status: 'ok', tier: 'pro', updatedAt: ago(600) },
       ...(STATIC_DEMO ? { terms: { status: 'accepted', acceptedAt: ago(86400), version: 1 } } : {}),
@@ -83,7 +83,7 @@ function makeDemo() {
     },
     {
       id: 'acct_secondary', label: 'Secondary workspace', enabled: true, priority: 0, status: 'ready', authenticationStatus: 'signed_in', cooldownUntil: null, lastUsedAt: ago(38), inFlight: 1, requests: 946, successes: 941, failures: 4,
-      demoHistory: true, demoMemory: false,
+      demoHistory: true, demoMemory: false, demoWatermark: false,
       quota: STATIC_DEMO ? demoUsage(1) : { source: 'unknown', remainingPercent: null, updatedAt: null },
       subscription: { source: 'official', status: 'ok', tier: 'pro', updatedAt: ago(480) },
       terms: { status: 'accepted', acceptedAt: ago(86400), version: 1 },
@@ -96,7 +96,7 @@ function makeDemo() {
     },
     {
       id: 'acct_reserve', label: 'Reserve account', enabled: true, priority: -10, status: 'ready', authenticationStatus: 'signed_in', cooldownUntil: null, lastUsedAt: ago(280), inFlight: 0, requests: 218, successes: 212, failures: 6,
-      demoHistory: true, demoMemory: false,
+      demoHistory: true, demoMemory: false, demoWatermark: true,
       quota: STATIC_DEMO ? demoUsage(2) : { source: 'unknown', remainingPercent: null, updatedAt: null },
       subscription: { source: 'official', status: 'ok', tier: 'plus', updatedAt: ago(900) },
       terms: { status: 'accepted', acceptedAt: ago(86400), version: 1 },

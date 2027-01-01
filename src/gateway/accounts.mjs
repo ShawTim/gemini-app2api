@@ -2,7 +2,8 @@ import { acceptGoogleMainTerms, termsFailureCode, safeTerms, safeTermsEvidence }
 import { fetchGoogleUsageInfo } from "./quota-transport.mjs";
 import { decodeUsageInfo, safeQuota, quotaFailureCode, mergeQuotaObservation } from "./quota.mjs";
 import {
-  fetchGoogleHistory, updateGoogleHistory, fetchGoogleMemory, updateGoogleMemory, fetchGoogleSubscription,
+  fetchGoogleHistory, updateGoogleHistory, fetchGoogleMemory, updateGoogleMemory,
+  fetchGoogleWatermark, updateGoogleWatermark, fetchGoogleSubscription,
 } from "./subscription-transport.mjs";
 import { decodeSubscription, safeSubscription, subscriptionFailureCode } from "./subscription.mjs";
 import crypto from "node:crypto";
@@ -36,6 +37,7 @@ export class Accounts {
   #subscriptionEntries = new Map();
   #historyChecks = new WeakMap();
   #memoryChecks = new WeakMap();
+  #watermarkChecks = new WeakMap();
   #clientInstanceIds = new Map();
   constructor(
     store,
@@ -52,6 +54,8 @@ export class Accounts {
       historyUpdate = updateGoogleHistory,
       memoryFetch = fetchGoogleMemory,
       memoryUpdate = updateGoogleMemory,
+      watermarkFetch = fetchGoogleWatermark,
+      watermarkUpdate = updateGoogleWatermark,
       termsAccept = acceptGoogleMainTerms,
       termsTimeoutMs = 35000,
       refreshRetryDelayMs = 150,
@@ -72,6 +76,8 @@ export class Accounts {
     this.historyUpdate = historyUpdate;
     this.memoryFetch = memoryFetch;
     this.memoryUpdate = memoryUpdate;
+    this.watermarkFetch = watermarkFetch;
+    this.watermarkUpdate = watermarkUpdate;
     this.subscriptionPending = new Map();
     this.subscriptionAttempts = new Map();
     this.subscriptionControllers = new Map();
@@ -758,36 +764,14 @@ export class Accounts {
       check.busy = false;
     }
   }
-  // Read-only diagnostic check for bard_activity_enabled (no chat contents, no writes).
-  checkHistory(id, { signal } = {}) {
-    return this.#checkPreference(id, { code: 'HISTORY', checks: this.#historyChecks, fetchFn: this.historyFetch, signal });
-  }
-  // Read-only check for enable_personal_context_gemini (field 78, Gemini App Memory switch).
-  checkMemory(id, { signal } = {}) {
-    return this.#checkPreference(id, { code: 'MEMORY', checks: this.#memoryChecks, fetchFn: this.memoryFetch, signal });
-  }
-  // Explicit confirmed write + read-back verification for bard_activity_enabled (field 5)
-  // and enable_personal_context_gemini (field 78).
-  updateHistory(id, options = {}) {
-    return this.#updatePreference(id, {
-      code: 'HISTORY',
-      confirmError: 'HISTORY_CONFIRMATION_REQUIRED',
-      checks: this.#historyChecks,
-      fetchFn: this.historyFetch,
-      updateFn: this.historyUpdate,
-      ...options,
-    });
-  }
-  updateMemory(id, options = {}) {
-    return this.#updatePreference(id, {
-      code: 'MEMORY',
-      confirmError: 'MEMORY_CONFIRMATION_REQUIRED',
-      checks: this.#memoryChecks,
-      fetchFn: this.memoryFetch,
-      updateFn: this.memoryUpdate,
-      ...options,
-    });
-  }
+  // Read-only diagnostic checks and explicit confirmed writes + read-back verification for:
+  // bard_activity_enabled (field 5), enable_personal_context_gemini (field 78), enable_visible_watermark (field 185).
+  checkHistory(id, { signal } = {}) { return this.#checkPreference(id, { code: 'HISTORY', checks: this.#historyChecks, fetchFn: this.historyFetch, signal }); }
+  checkMemory(id, { signal } = {}) { return this.#checkPreference(id, { code: 'MEMORY', checks: this.#memoryChecks, fetchFn: this.memoryFetch, signal }); }
+  checkWatermark(id, { signal } = {}) { return this.#checkPreference(id, { code: 'WATERMARK', checks: this.#watermarkChecks, fetchFn: this.watermarkFetch, signal }); }
+  updateHistory(id, options = {}) { return this.#updatePreference(id, { code: 'HISTORY', confirmError: 'HISTORY_CONFIRMATION_REQUIRED', checks: this.#historyChecks, fetchFn: this.historyFetch, updateFn: this.historyUpdate, ...options }); }
+  updateMemory(id, options = {}) { return this.#updatePreference(id, { code: 'MEMORY', confirmError: 'MEMORY_CONFIRMATION_REQUIRED', checks: this.#memoryChecks, fetchFn: this.memoryFetch, updateFn: this.memoryUpdate, ...options }); }
+  updateWatermark(id, options = {}) { return this.#updatePreference(id, { code: 'WATERMARK', confirmError: 'WATERMARK_CONFIRMATION_REQUIRED', checks: this.#watermarkChecks, fetchFn: this.watermarkFetch, updateFn: this.watermarkUpdate, ...options }); }
   async #updatePreference(id, { code, confirmError, checks, fetchFn, updateFn, enabled, confirmed, signal, onDispatch } = {}) {
     if (typeof enabled !== 'boolean') throw fault(`INVALID_${code}_SETTING`, 400);
     if (confirmed !== true) throw fault(confirmError, 400);
