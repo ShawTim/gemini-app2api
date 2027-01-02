@@ -1,9 +1,9 @@
+import { L } from './i18n.js';
 import {
   DEMO,
   GITHUB_REPO_URL,
   S,
   D,
-  L,
   el,
   badge,
   notice,

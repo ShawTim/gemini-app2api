@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { source, html, css, plain, fixture } from './helpers/admin-v2-static-helpers.mjs';
@@ -10,6 +11,41 @@ test('entry point has local assets, dialog semantics, viewport and no external d
   assert.match(html, /name="referrer" content="no-referrer"/);
   assert.doesNotMatch(html, /(?:src|href)="https?:/);
   assert.doesNotMatch(source, /\.innerHTML\s*=|eval\(|new Function\(/);
+});
+
+test('all admin-v2 ES modules resolve every relative import against real named exports and gateway static asset map', () => {
+  const adminDir = new URL('../src/admin-v2/', import.meta.url);
+  const gatewayApp = fs.readFileSync(new URL('../src/gateway/app.mjs', import.meta.url), 'utf8');
+  const jsFiles = fs.readdirSync(adminDir).filter(f => f.endsWith('.js'));
+  const exportsByFile = new Map();
+  for (const file of jsFiles) {
+    const code = fs.readFileSync(new URL(file, adminDir), 'utf8');
+    const names = new Set();
+    for (const block of code.matchAll(/export\s*\{([\s\S]*?)\}/g)) {
+      for (const raw of block[1].split(',')) {
+        const exported = raw.trim().split(/\s+as\s+/).pop().trim();
+        if (exported) names.add(exported);
+      }
+    }
+    for (const decl of code.matchAll(/export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)/g)) {
+      names.add(decl[1]);
+    }
+    exportsByFile.set(file, names);
+    assert.ok(gatewayApp.includes(`["/admin/${file}", "${file}"]`), `src/gateway/app.mjs missing static route for ${file}`);
+  }
+  for (const file of jsFiles) {
+    const code = fs.readFileSync(new URL(file, adminDir), 'utf8');
+    for (const imp of code.matchAll(/import\s*\{([\s\S]*?)\}\s*from\s*['"]\.\/([^'"]+)['"]/g)) {
+      const targetFile = imp[2];
+      const targetExports = exportsByFile.get(targetFile);
+      assert.ok(targetExports, `${file} imports missing module ./${targetFile}`);
+      for (const spec of imp[1].split(',')) {
+        const imported = spec.trim().split(/\s+as\s+/)[0].trim();
+        if (!imported) continue;
+        assert.ok(targetExports.has(imported), `${file} imports "${imported}" from ./${targetFile}, which does not export it`);
+      }
+    }
+  }
 });
 
 test('motion, themes, stable tracks and keyboard focus are explicit', () => {
