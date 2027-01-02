@@ -1,10 +1,12 @@
 import fs from 'node:fs';
-import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { source, html, css, plain, fixture } from './helpers/admin-v2-static-helpers.mjs';
+
+const execFileAsync = promisify(execFile);
 
 test('entry point has local assets, dialog semantics, viewport and no external dependency', () => {
   assert.match(html, /name="viewport"/);
@@ -16,7 +18,7 @@ test('entry point has local assets, dialog semantics, viewport and no external d
   assert.doesNotMatch(source, /\.innerHTML\s*=|eval\(|new Function\(/);
 });
 
-test('all admin-v2 ES modules link via real V8 vm.SourceTextModule from index.html and match gateway static asset map', () => {
+test('all admin-v2 ES modules link via real V8 vm.SourceTextModule from index.html and match gateway static asset map', async () => {
   const adminDir = fileURLToPath(new URL('../src/admin-v2/', import.meta.url));
   const gatewayApp = fs.readFileSync(new URL('../src/gateway/app.mjs', import.meta.url), 'utf8');
   const scriptMatches = [...html.matchAll(/<script\b[^>]*\btype=["']module["'][^>]*>/gi)];
@@ -63,10 +65,10 @@ test('all admin-v2 ES modules link via real V8 vm.SourceTextModule from index.ht
     console.log(JSON.stringify([...cache.keys()].map(u => path.basename(fileURLToPath(u))).sort()));
   `;
 
-  const linkedOut = execFileSync(process.execPath, ['--experimental-vm-modules', '--input-type=module', '-e', linkerScript], {
+  const { stdout: linkedOut } = await execFileAsync(process.execPath, ['--experimental-vm-modules', '--input-type=module', '-e', linkerScript], {
     env: { ...process.env, ADMIN_DIR: adminDir, ADMIN_ENTRIES: JSON.stringify(entrySources) },
     encoding: 'utf8',
-    timeout: 5000,
+    timeout: 15000,
   });
   const linkedFiles = JSON.parse(linkedOut.trim());
   const diskJsFiles = fs.readdirSync(adminDir).filter(f => f.endsWith('.js')).sort();

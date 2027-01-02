@@ -246,3 +246,62 @@ test('openCcSwitchKeyDialog guards async reveal races by D.generation, uses lazy
   });
   assert.equal(demoCalled, false);
 });
+
+test('openCcSwitchPickerDialog is always surfaced on Overview/Client setup and handles 0, 1, and multi-key flows cleanly', async () => {
+  // 1. Always-visible buttons on Overview (default Codex tab) & Client setup (default cURL tab)
+  const ui = fixture(true);
+  ui.S.overview = ui.makeDemo();
+  ui.S.accounts = ui.S.overview.accounts;
+  attachAttrTracker(ui);
+  const deck = ui.bottomDeck();
+  assert.equal(findNodes(deck, n => n.getAttribute?.('id') === 'overview-ccswitch-import').length, 1);
+  const clientPanels = ui.modelsPage();
+  assert.equal(findNodes({ children: clientPanels }, n => n.getAttribute?.('id') === 'client-ccswitch-import').length, 1);
+
+  // 2. Single copyable key on fresh load (S.keys === null): fetches /keys and jumps straight to import box
+  let fetchKeysCalls = 0;
+  const single = fixture(
+    false,
+    async url => {
+      if (String(url).includes('/admin/api/keys')) {
+        fetchKeysCalls++;
+        return {
+          ok: true,
+          status: 200,
+          headers: new Map([['content-type', 'application/json']]),
+          json: async () => ({ keys: [{ id: 'k1', label: 'Primary', preview: 'gsk_••••1111', copyable: true }] }),
+        };
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    },
+    { location: { origin: 'http://127.0.0.1:18989', href: 'http://127.0.0.1:18989/admin/' } },
+  );
+  attachAttrTracker(single);
+  single.S.authenticated = true;
+  single.S.route = 'overview';
+  single.S.keys = null;
+  await single.openCcSwitchPickerDialog(async () => 'test-key-single-1');
+  assert.equal(fetchKeysCalls, 1);
+  const singleDialog = single.nodesById.get('action-dialog');
+  assert.equal(singleDialog.open, true);
+  assert.equal(findNodes(singleDialog, n => n.getAttribute?.('data-ccswitch-target')).length, 7);
+  single.closeDialog();
+
+  // 3. Multiple keys: renders key picker with each copyable key + standalone MCP button
+  single.S.keys = [
+    { id: 'k1', label: 'Primary', preview: 'gsk_••••1111', copyable: true },
+    { id: 'k2', label: 'Secondary', preview: 'gsk_••••2222', copyable: true },
+    { id: 'k3', label: 'Legacy', preview: 'gsk_••••3333', copyable: false },
+  ];
+  await single.openCcSwitchPickerDialog(async () => 'unused');
+  assert.equal(findNodes(singleDialog, n => n.getAttribute?.('data-ccswitch-pick-key')).length, 2);
+  assert.equal(findNodes(singleDialog, n => n.getAttribute?.('id') === 'ccswitch-picker-standalone-mcp').length, 1);
+  single.closeDialog();
+
+  // 4. Zero copyable keys: shows Create API key CTA + standalone MCP button
+  single.S.keys = [];
+  await single.openCcSwitchPickerDialog(async () => 'unused');
+  assert.equal(findNodes(singleDialog, n => n.getAttribute?.('id') === 'ccswitch-create-key').length, 1);
+  assert.equal(findNodes(singleDialog, n => n.getAttribute?.('id') === 'ccswitch-empty-standalone-mcp').length, 1);
+  single.closeDialog();
+});

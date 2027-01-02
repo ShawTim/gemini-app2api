@@ -85,6 +85,7 @@ import {
 import {
   ccSwitchDirectMcpButton,
   openCcSwitchKeyDialog,
+  openCcSwitchPickerDialog,
 } from './ccswitch.js';
 
 function setupJourney() {
@@ -259,6 +260,7 @@ function bottomDeck() {
         el('pre', { class: 'deck-snippet', tabindex: '0', 'aria-label': L('Quick connect configuration', '快速接入設定') }, presetSnippetText()),
         el('div', { class: 'row' },
           btn([icon('copy'), L('Copy preset', '複製配置')], () => copy(presetSnippetText()), { class: 'compact' }),
+          btn([icon('arrow'), L('Import to CC Switch', '匯入至 CC Switch', '导入至 CC Switch')], () => openCcSwitchPickerDialog(fetchKeySecret), { id: 'overview-ccswitch-import', class: 'compact' }),
           S.preset === 'mcp' && ccSwitchDirectMcpButton({ id: 'overview-ccswitch-mcp' }),
           link('models', L('Full client setup →', '完整客戶端設定 →'), { class: 'button compact quiet' })))));
 }
@@ -321,7 +323,7 @@ function modelsPage() {
     el('div', { class: 'segmented', role: 'group', 'aria-label': L('Example language', '範例語言') }, [['curl', 'cURL'], ['claude', 'Claude Code'], ['gemini', 'Gemini CLI'], ['python', 'Python'], ['javascript', 'JavaScript'], ['mcp-http', 'MCP (HTTP)'], ['mcp-stdio', 'MCP (stdio)']].map(([key, name]) => btn(name, () => { S.snippet = key; hooks.updateContent(); }, { id: `snippet-${key}`, 'aria-pressed': String(S.snippet === key), 'data-snippet': key }))),
     el('p', { class: 'help', id: 'client-snippet-help' }, snippetHelp),
     isMcpSnippet && !mcpOn && notice(L('POST /mcp is currently disabled in Settings. Enable it before connecting an MCP client.', 'POST /mcp 目前已在設定中停用，請先啟用再連接 MCP 客戶端。'), 'amber', { id: 'client-mcp-disabled-notice' }),
-    el('pre', { id: 'client-snippet', tabindex: '0', 'aria-label': L('Client connection example', '客戶端連線範例') }, snippet()), el('div', { class: 'row' }, btn([icon('copy'), L('Copy example', '複製範例')], copyClientExample, { id: 'copy-snippet', disabled: !isMcpSnippet && !isOriginCli && !options.length }), S.snippet === 'mcp-stdio' && ccSwitchDirectMcpButton({ id: 'ccswitch-import-direct-mcp' }), link('keys', L('Manage API keys →', '管理 API 金鑰 →'))),
+    el('pre', { id: 'client-snippet', tabindex: '0', 'aria-label': L('Client connection example', '客戶端連線範例') }, snippet()), el('div', { class: 'row' }, btn([icon('copy'), L('Copy example', '複製範例')], copyClientExample, { id: 'copy-snippet', disabled: !isMcpSnippet && !isOriginCli && !options.length }), btn([icon('arrow'), L('Import to CC Switch', '匯入至 CC Switch', '导入至 CC Switch')], () => openCcSwitchPickerDialog(fetchKeySecret), { id: 'client-ccswitch-import', class: 'compact' }), S.snippet === 'mcp-stdio' && ccSwitchDirectMcpButton({ id: 'ccswitch-import-direct-mcp' }), link('keys', L('Manage API keys →', '管理 API 金鑰 →'))),
     el('p', { class: 'help', id: 'client-copy-state', role: 'status' }, S.configCopied ? L('Copied in this view, not verified as connected. Run a normal request, then inspect Requests.', '本次畫面已複製，但未驗證連線。請發出正常請求，再到請求頁檢視。') : L('Examples are not executed here. No model request is sent automatically.', '範例不會在此執行，亦不會自動發送模型請求。')))));
   const catalogue = panel(L('Advertised models', '已提供的模型'), L('Reported IDs, not a live access or quota check.', '已回報識別碼，並非即時存取或配額檢查。'), options.length ? options.map(([m]) => el('div', { class: 'model-row' }, el('h3', {}, m), btn([icon('copy'), L('Copy ID', '複製識別碼')], () => copy(m), { id: `copy-model-${m}`, class: 'quiet', 'aria-label': `${L('Copy ID', '複製識別碼', '复制标识')} ${m}` }))) : empty());
   const capabilities = fold('capabilities-details', L('Supported API, prompt tools & limits', '支援 API、提示詞工具與限制', '支持 API、提示词工具与限制'), body(el('div', { class: 'form-stack' },

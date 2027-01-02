@@ -12,8 +12,10 @@ import {
   gatewayOrigin,
   mcpEndpointEnabled,
   openDialog,
+  closeDialog,
   toast,
   safeError,
+  api,
   hooks,
 } from './state.js';
 import { modelExcludedByPlan } from './accounts.js';
@@ -408,8 +410,101 @@ async function openCcSwitchKeyDialog(k, fetchKeySecret) {
     );
     D.cleanup = scrub;
   } catch (error) {
-    if (!stale()) toast(safeError(error));
+    if (!stale()) { closeDialog(); toast(safeError(error)); }
   }
+}
+
+async function openCcSwitchPickerDialog(fetchKeySecret) {
+  if (DEMO) {
+    await openCcSwitchKeyDialog(null, fetchKeySecret);
+    return;
+  }
+  if (!S.authenticated) return;
+  const epoch = S.epoch, routeEpoch = S.routeEpoch, startRoute = S.route;
+  let keys = Array.isArray(S.keys) ? S.keys : null;
+  if (!keys) {
+    openDialog(
+      L('Import into CC Switch', '匯入至 CC Switch', '导入至 CC Switch'),
+      L('Loading active API keys…', '正在讀取有效 API 金鑰…', '正在读取有效 API 密钥…'),
+      el('div', { class: 'loading' }, L('Loading…', '載入中…', '加载中…')),
+      null,
+    );
+    const dialogGen = D.generation;
+    const stale = () =>
+      epoch !== S.epoch ||
+      routeEpoch !== S.routeEpoch ||
+      D.generation !== dialogGen ||
+      !S.authenticated ||
+      S.route !== startRoute;
+    try {
+      const result = await api('/keys');
+      if (stale()) return;
+      if (!Array.isArray(result?.keys)) throw { code: 'INVALID_RESPONSE' };
+      S.keys = result.keys;
+      keys = result.keys;
+    } catch (error) {
+      if (!stale()) { closeDialog(); toast(safeError(error)); }
+      return;
+    }
+  }
+  const copyable = keys.filter(k => !k.revokedAt && k.copyable !== false);
+  if (copyable.length === 1) {
+    await openCcSwitchKeyDialog(copyable[0], fetchKeySecret);
+    return;
+  }
+  if (copyable.length === 0) {
+    const hasLegacy = keys.some(k => !k.revokedAt && k.copyable === false);
+    openDialog(
+      L('Import into CC Switch', '匯入至 CC Switch', '导入至 CC Switch'),
+      hasLegacy
+        ? L(
+            'Only legacy hashed API keys exist on this gateway. Create a new copyable key to enable one-click provider import, or import standalone MCP (stdio) below.',
+            '此閘道目前只有舊版雜湊金鑰。請建立新金鑰以支援一鍵匯入供應商，或直接在下方匯入獨立 MCP (stdio)。',
+            '此网关目前只有旧版哈希密钥。请创建新密钥以支持一键导入供应商，或直接在下方导入独立 MCP (stdio)。',
+          )
+        : L(
+            'Create an API key first to import Gateway providers (Claude Code, Codex, Antigravity, OpenCode, Pi, OpenClaw), or import standalone MCP (stdio) without a key below.',
+            '請先建立一把 API 金鑰以匯入閘道供應商（Claude Code、Codex、Antigravity、OpenCode、Pi、OpenClaw），或直接在下方免金鑰匯入獨立 MCP (stdio)。',
+            '请先创建一把 API 密钥以导入网关供应商（Claude Code、Codex、Antigravity、OpenCode、Pi、OpenClaw），或直接在下方免密钥导入独立 MCP (stdio)。',
+          ),
+      el(
+        'div',
+        { class: 'form-stack' },
+        el('div', { class: 'row' }, btn([icon('plus'), L('Create API key', '建立 API 金鑰', '创建 API 密钥')], () => hooks.createKey(), { id: 'ccswitch-create-key', class: 'primary' }), ccSwitchDirectMcpButton({ id: 'ccswitch-empty-standalone-mcp' })),
+      ),
+      null,
+    );
+    return;
+  }
+  openDialog(
+    L('Import into CC Switch', '匯入至 CC Switch', '导入至 CC Switch'),
+    L(
+      'Choose which API key to import into CC Switch, or use standalone MCP (stdio) below.',
+      '選擇要匯入至 CC Switch 的 API 金鑰，或在下方匯入獨立 MCP (stdio)。',
+      '选择要导入至 CC Switch 的 API 密钥，或在下方导入独立 MCP (stdio)。',
+    ),
+    el(
+      'div',
+      { class: 'form-stack' },
+      el(
+        'div',
+        { class: 'ccswitch-key-list', 'data-ccswitch-key-picker': '1' },
+        copyable.map(k =>
+          btn(
+            [
+              el('strong', {}, k.label || '—'),
+              k.preview && badge(k.preview),
+              icon('arrow'),
+            ],
+            () => openCcSwitchKeyDialog(k, fetchKeySecret),
+            { class: 'ccswitch-key-option', 'data-ccswitch-pick-key': k.id },
+          ),
+        ),
+      ),
+      el('div', { class: 'row' }, ccSwitchDirectMcpButton({ id: 'ccswitch-picker-standalone-mcp' })),
+    ),
+    null,
+  );
 }
 
 export {
@@ -426,4 +521,5 @@ export {
   ccSwitchDirectMcpButton,
   ccSwitchKeyImportBox,
   openCcSwitchKeyDialog,
+  openCcSwitchPickerDialog,
 };

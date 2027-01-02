@@ -3315,3 +3315,15 @@ dialog details > summary { cursor: pointer; min-height: 36px; display: list-item
 .ccswitch-link {
   text-decoration: none;
 }
+.ccswitch-key-list {
+  display: grid;
+  gap: 8px;
+}
+.ccswitch-key-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+}
