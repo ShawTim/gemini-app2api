@@ -1,7 +1,7 @@
 // OpenAI-format delivery: text is forwarded while generation is in progress.
 // A downstream 200 is not a claim that an interrupted response completed.
 import crypto from 'node:crypto';
-import { toChatAnnotations } from '../openai-contract.mjs';
+import { toChatAnnotations, buildIgnoredParameterHeaders } from '../openai-contract.mjs';
 import { writeChatResponse, writeResponsesResponse } from '../openai-response-writers.mjs';
 import { protocolError as fault } from '../tool-protocol.mjs';
 import { responsesCallFields, RESPONSE_TOOL_IDENTITIES } from '../responses-tool-namespaces.mjs';
@@ -125,12 +125,13 @@ async function write(res, chunk, signal = null, writeTimeoutMs = 30000, onWrite 
     else if (signal?.aborted) onAbort();
   });
 }
-export function createResponseDelivery(res, { route = 'chat', stream = false, includeUsage = false, model, thinkingLevel, reasoningEffort, ignoredTokenParameters = [], parallelToolCalls = true, responseToolIdentities = undefined, promptChars, imageCount = 0, deferEmptyStart = false, signal = null, writeTimeoutMs = 30000, keepaliveMs = 15000, keepaliveHeadersDelayMs = 45000, onFirstPublishedText = null, errorSurface = 'gateway' } = {}) {
+export function createResponseDelivery(res, { route = 'chat', stream = false, includeUsage = false, model, thinkingLevel, reasoningEffort, ignoredTokenParameters = [], ignoredParameters = [], parallelToolCalls = true, responseToolIdentities = undefined, promptChars, imageCount = 0, deferEmptyStart = false, signal = null, writeTimeoutMs = 30000, keepaliveMs = 15000, keepaliveHeadersDelayMs = 45000, onFirstPublishedText = null, errorSurface = 'gateway' } = {}) {
   let meta = { id: 'chatcmpl-' + crypto.randomBytes(16).toString('hex'), created: Math.floor(Date.now() / 1000), model,
     ...(responseToolIdentities ? { [RESPONSE_TOOL_IDENTITIES]: responseToolIdentities } : {}),
     requestedThinkingLevel: thinkingLevel,
     ...(reasoningEffort === undefined ? {} : { requestedReasoningEffort: reasoningEffort }),
-    ...(Array.isArray(ignoredTokenParameters) && ignoredTokenParameters.length ? { ignoredTokenParameters: [...ignoredTokenParameters] } : {}) };
+    ...(Array.isArray(ignoredTokenParameters) && ignoredTokenParameters.length ? { ignoredTokenParameters: [...ignoredTokenParameters] } : {}),
+    ...(Array.isArray(ignoredParameters) && ignoredParameters.length ? { ignoredParameters: [...ignoredParameters] } : {}) };
   // Monotonic wire lifecycle: 'pending' -> 'comments_only' -> 'events_started' -> 'settled'.
   // discard() clears attempt buffers without rewinding wirePhase.
   let wirePhase = 'pending', eventsEverStarted = false, content = '', calls = [], bytes = 0, thoughtBytes = 0, sequence = 0, message = null;
@@ -188,7 +189,7 @@ export function createResponseDelivery(res, { route = 'chat', stream = false, in
           ? { 'X-Gemini-Grounding-Verified': String(meta.nativeSearch.grounding_verified) }
           : {}),
         ...(meta.requestedReasoningEffort === undefined ? {} : { 'X-Reasoning-Effort': meta.requestedReasoningEffort }),
-        ...(meta.ignoredTokenParameters?.length ? { 'X-Gemini-Token-Limit': 'not-enforced', 'X-Gemini-Ignored-Parameters': meta.ignoredTokenParameters.join(', ') } : {}),
+        ...buildIgnoredParameterHeaders(meta),
         ...extraHeaders,
       });
       res.flushHeaders?.();
@@ -311,7 +312,7 @@ export function createResponseDelivery(res, { route = 'chat', stream = false, in
       ...(Number.isSafeInteger(meta.thinkingLevel) ? { 'X-Thinking-Level': String(meta.thinkingLevel) } : {}),
       ...(Number.isSafeInteger(meta.resolvedModeCategory) ? { 'X-Native-Mode': String(meta.resolvedModeCategory) } : {}),
       ...(meta.requestedReasoningEffort === undefined ? {} : { 'X-Reasoning-Effort': meta.requestedReasoningEffort }),
-      ...(meta.ignoredTokenParameters?.length ? { 'X-Gemini-Token-Limit': 'not-enforced', 'X-Gemini-Ignored-Parameters': meta.ignoredTokenParameters.join(', ') } : {}),
+      ...buildIgnoredParameterHeaders(meta),
     });
     res.off?.('close', stopKeepalive);
     res.off?.('error', stopKeepalive);

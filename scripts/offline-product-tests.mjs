@@ -155,5 +155,6 @@ export const productTests = Object.freeze([
   'test/cross-package-parity-and-demo.test.mjs',
   'test/batch-b-features.test.mjs',
   'test/ccswitch-deeplink.test.mjs',
+  'test/openai-search-compat.test.mjs',
   'test/probe-scripts.test.mjs',
 ]);

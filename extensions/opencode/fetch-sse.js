@@ -1,6 +1,10 @@
 import { canCompleteInterruptedOutput } from '../../src/gateway/output-recovery.mjs';
 import { estimateUsage } from '../../src/openai-usage.mjs';
-import { toChatAnnotations } from '../../src/openai-contract.mjs';
+import {
+  buildIgnoredParameterHeaders,
+  collectOpenAiIgnoredParameters,
+  toChatAnnotations,
+} from '../../src/openai-contract.mjs';
 import { extractSafeUpstreamMessage } from '../../src/gateway/native-evidence.mjs';
 import { normalizeNativeToolReportReason } from '../../src/gateway/native-tool-guidance.mjs';
 import { formatOpenCodeErrorMessage, jsonErrorResponse } from './fetch-http.js';
@@ -587,9 +591,6 @@ export async function createOpenCodeSseResponse({
     new ByteLengthQueuingStrategy({ highWaterMark: highWaterBytes }),
   );
 
-  const ignoredTokenParameters = ['max_tokens', 'max_completion_tokens'].filter(
-    (key) => rawBody && typeof rawBody === 'object' && rawBody[key] !== undefined,
-  );
   const sseHeaders = {
     'content-type': 'text/event-stream',
     'cache-control': 'no-cache',
@@ -597,10 +598,7 @@ export async function createOpenCodeSseResponse({
   if (Number.isSafeInteger(streamProviderAttempts) && streamProviderAttempts > 0) {
     sseHeaders['x-gemini-provider-attempts'] = String(streamProviderAttempts);
   }
-  if (ignoredTokenParameters.length) {
-    sseHeaders['x-gemini-token-limit'] = 'not-enforced';
-    sseHeaders['x-gemini-ignored-parameters'] = ignoredTokenParameters.join(', ');
-  }
+  Object.assign(sseHeaders, buildIgnoredParameterHeaders(collectOpenAiIgnoredParameters(rawBody), { lowercase: true }));
   if (activeStreamContinuationTurn?.status) {
     sseHeaders['x-gemini-prefix-cache'] = activeStreamContinuationTurn.status;
     if (activeStreamContinuationTurn.status === 'bypass' && activeStreamContinuationTurn.bypassReason) {

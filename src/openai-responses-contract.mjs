@@ -8,6 +8,7 @@ import { MAX_TOOL_CALL_ID_BYTES, resolvePromptToolLimits } from './prompt-tool-s
 import { normalizeResponsesText } from './gateway/structured-output.mjs';
 import { MAX_IMAGES, createValidatedImageCache, resolveMaxImages, collectImageInputs } from './image-input.mjs';
 import { RESPONSE_TOOL_IDENTITIES, normalizeResponsesTools } from './responses-tool-namespaces.mjs';
+import { IGNORED_SEARCH_PARAMETERS, normalizeResponsesWebSearchCompat } from './openai-search-compat.mjs';
 import { _responsesContractInternals } from './openai-contract.mjs';
 
 const {
@@ -84,21 +85,22 @@ export function normalizeResponsesRequest(payload, { allowAutoModel = false, max
   keys(payload, ['model', 'input', 'instructions', 'tools', 'tool_choice', 'thinking_level', 'reasoning_effort', 'stream', 'stream_options', 'store', 'parallel_tool_calls', 'reasoning', 'include', 'prompt_cache_key', 'prompt_cache_retention', 'safety_identifier', 'background', 'client_metadata', 'native_search', 'native_youtube', 'temperature', 'top_p', 'max_output_tokens', 'text', 'user', 'metadata', 'service_tier', 'truncation']);
   requestBudget(payload, { maxImages: imageLimit });
   validateInertOpenAIFields(payload, { responses: true });
-  const requested = requestedModel(payload);
+  const { effectivePayload, ignoredSearchParameters } = normalizeResponsesWebSearchCompat(payload, resolvedToolLimits);
+  const requested = requestedModel(effectivePayload);
   const ignoreEffort = typeof requested.alias === 'string' && ignoresThinkingInput(requested.alias, { nativeTool: requested.nativeTool });
-  const compat = compatibility(payload, true, { ignoreEffort });
-  const resolved = settings(payload, { allowAutoModel, defaultThinkingLevel });
-  validateOpenAiStreamOptions(payload.stream_options, {
+  const compat = compatibility(effectivePayload, true, { ignoreEffort });
+  const resolved = settings(effectivePayload, { allowAutoModel, defaultThinkingLevel });
+  validateOpenAiStreamOptions(effectivePayload.stream_options, {
     stream: resolved.stream,
     allowIncludeUsage: false,
   });
-  const response_format = normalizeResponsesText(payload.text);
+  const response_format = normalizeResponsesText(effectivePayload.text);
   const messages = [];
-  if (payload.instructions !== undefined && payload.instructions !== null) messages.push({ role: 'system', content: text(payload.instructions) });
-  const input = typeof payload.input === 'string' ? [{ role: 'user', content: payload.input }] : payload.input;
+  if (effectivePayload.instructions !== undefined && effectivePayload.instructions !== null) messages.push({ role: 'system', content: text(effectivePayload.instructions) });
+  const input = typeof effectivePayload.input === 'string' ? [{ role: 'user', content: effectivePayload.input }] : effectivePayload.input;
   if (!Array.isArray(input) || !input.length) fail('INPUT_REQUIRED');
   if (input.length > MAX_MESSAGES) fail('REQUEST_TOO_LARGE', 413, 'input');
-  const { tools, choice, callName, identities } = normalizeResponsesTools(payload, resolvedToolLimits);
+  const { tools, choice, callName, identities } = normalizeResponsesTools(effectivePayload, resolvedToolLimits);
   const deferredToolImages = [];
   let toolImageSeq = 0;
   const openCalls = new Map();
@@ -245,7 +247,7 @@ export function normalizeResponsesRequest(payload, { allowAutoModel = false, max
   if (!hasNormalizedInput) fail('INPUT_REQUIRED', 400, 'input');
   if (messages.length > MAX_MESSAGES) fail('REQUEST_TOO_LARGE', 413, 'input');
   const { include: _include, ...inertCompat } = compat;
-  const body = normalizeChatRequest({ ...resolved, ...inertCompat, ...(response_format ? { response_format } : {}), messages, tools, tool_choice: choice, [RESPONSE_TOOL_IDENTITIES]: identities }, { allowAutoModel, maxImages: imageLimit, nativeSearchMaxPromptBytes, toolLimits: resolvedToolLimits, defaultThinkingLevel, _imageCache: imageCache });
+  const body = normalizeChatRequest({ ...resolved, ...inertCompat, ...(response_format ? { response_format } : {}), messages, tools, tool_choice: choice, [RESPONSE_TOOL_IDENTITIES]: identities, ...(ignoredSearchParameters.length ? { [IGNORED_SEARCH_PARAMETERS]: ignoredSearchParameters } : {}) }, { allowAutoModel, maxImages: imageLimit, nativeSearchMaxPromptBytes, toolLimits: resolvedToolLimits, defaultThinkingLevel, _imageCache: imageCache });
   if (!includePrompts) return { body };
   const projected = collectImageInputs(body.messages, undefined, imageCache, imageLimit).messages;
   return {

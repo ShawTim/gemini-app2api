@@ -3,6 +3,7 @@ import { TOOL_JSON_REASONS } from '../../src/tool-protocol.mjs';
 import {
   MODEL_MODES,
   REASONING_EFFORT_LEVELS,
+  buildIgnoredParameterHeaders,
   canonicalModel,
   isSynchronousThinkingLevel,
   toChatAnnotations,
@@ -397,10 +398,7 @@ export function buildJsonCompletionResponse({
   if (Number.isSafeInteger(providerAttempts) && providerAttempts > 0) {
     headers['x-gemini-provider-attempts'] = String(providerAttempts);
   }
-  if (result?.ignoredTokenParameters?.length) {
-    headers['x-gemini-token-limit'] = 'not-enforced';
-    headers['x-gemini-ignored-parameters'] = result.ignoredTokenParameters.join(', ');
-  }
+  Object.assign(headers, buildIgnoredParameterHeaders(result, { lowercase: true }));
   if (continuationTurn?.status) {
     headers['x-gemini-prefix-cache'] = continuationTurn.status;
     if (continuationTurn.status === 'bypass' && continuationTurn.bypassReason) {

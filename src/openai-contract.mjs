@@ -2,7 +2,8 @@
  * Known sampling controls are advisory and ignored; response_format and
  * text.format enforce validated Structured Outputs; other unknown keys remain
  * rejected. Safe Codex metadata is inert; tools use caller-owned protocol.
- * `native_search` is a documented Gemini-native opt-in, not OpenAI web_search.
+ * `native_search` is a Gemini-native opt-in (with narrow Chat `web_search_options`
+ * and Responses `tools: [{ type: "web_search*" }]` ingress compatibility mapping).
  */
 import { TOOL_LIMITS } from '../native-wire/consumer-tool-codec.mjs';
 import { plainObject, protocolError, parseBoundedJson, compileToolPolicy, isCompiledToolPolicy, getCompiledSerializedTools, validateToolCall, flattenMessages, buildToolInstruction } from './tool-protocol.mjs';
@@ -11,6 +12,8 @@ import { normalizeChatResponseFormat, buildStructuredOutputInstruction } from '.
 import { isSafeWebUrl } from './image-url.mjs';
 import { MAX_IMAGES, MAX_IMAGE_URL_BYTES, MAX_TOTAL_IMAGE_URL_BYTES, createValidatedImageCache, normalizeImageUrl, normalizeAudioInput, normalizeVideoUrl, normalizeDocumentFile, resolveMaxImages, collectImageInputs } from './image-input.mjs';
 import { RESPONSE_TOOL_IDENTITIES } from './responses-tool-namespaces.mjs';
+import { IGNORED_SEARCH_PARAMETERS, hasNativeToolInput, normalizeChatWebSearchCompat, collectOpenAiIgnoredParameters, buildIgnoredParameterHeaders } from './openai-search-compat.mjs';
+export { IGNORED_SEARCH_PARAMETERS, hasNativeToolInput, collectOpenAiIgnoredParameters, buildIgnoredParameterHeaders };
 
 export const toChatAnnotations = (annotations = []) => annotations.map(a => ({
   type: 'url_citation',
@@ -701,14 +704,15 @@ export function normalizeChatRequest(payload, { allowAutoModel = false, maxImage
   const imageLimit = resolveMaxImages(maxImages);
   const resolvedToolLimits = toolLimits === undefined ? undefined : resolvePromptToolLimits(toolLimits);
   const imageCache = _imageCache ?? createValidatedImageCache();
-  keys(payload, ['model', 'messages', 'tools', 'tool_choice', 'thinking_level', 'reasoning_effort', 'stream', 'stream_options', 'store', 'parallel_tool_calls', 'reasoning', 'include', 'prompt_cache_key', 'prompt_cache_retention', 'safety_identifier', 'background', 'client_metadata', 'native_search', 'native_youtube', 'max_tokens', 'max_completion_tokens', 'temperature', 'top_p', 'presence_penalty', 'frequency_penalty', 'seed', 'logprobs', 'top_logprobs', 'response_format', 'user', 'metadata', 'stop', 'n', 'service_tier', 'logit_bias', 'verbosity', 'modalities']);
+  keys(payload, ['model', 'messages', 'tools', 'tool_choice', 'thinking_level', 'reasoning_effort', 'stream', 'stream_options', 'store', 'parallel_tool_calls', 'reasoning', 'include', 'prompt_cache_key', 'prompt_cache_retention', 'safety_identifier', 'background', 'client_metadata', 'native_search', 'native_youtube', 'web_search_options', 'max_tokens', 'max_completion_tokens', 'temperature', 'top_p', 'presence_penalty', 'frequency_penalty', 'seed', 'logprobs', 'top_logprobs', 'response_format', 'user', 'metadata', 'stop', 'n', 'service_tier', 'logit_bias', 'verbosity', 'modalities']);
   requestBudget(payload, { maxImages: imageLimit });
   validateInertOpenAIFields(payload);
-  const requested = requestedModel(payload);
+  const { effectivePayload, ignoredSearchParameters } = normalizeChatWebSearchCompat(payload);
+  const requested = requestedModel(effectivePayload);
   const ignoreEffort = typeof requested.alias === 'string' && ignoresThinkingInput(requested.alias, { nativeTool: requested.nativeTool });
-  const compat = compatibility(payload, false, { ignoreEffort });
-  const resolved = settings(payload, { allowAutoModel, defaultThinkingLevel });
-  const response_format = normalizeChatResponseFormat(payload.response_format);
+  const compat = compatibility(effectivePayload, false, { ignoreEffort });
+  const resolved = settings(effectivePayload, { allowAutoModel, defaultThinkingLevel });
+  const response_format = normalizeChatResponseFormat(effectivePayload.response_format);
   if (resolved.native_search && resolved.native_youtube) fail('NATIVE_TOOL_CONFLICT');
   if (resolved.native_search || resolved.native_youtube) {
     const prefix = resolved.native_youtube ? 'NATIVE_YOUTUBE' : 'NATIVE_SEARCH';
@@ -720,8 +724,8 @@ export function normalizeChatRequest(payload, { allowAutoModel = false, maxImage
     // model was named. Run it as Auto so the answer is returned and labelled Auto.
     if (resolved.native_search) resolved.model = 'gemini-auto';
     if (response_format) fail(`${prefix}_RESPONSE_FORMAT_CONFLICT`);
-    if ((payload.tools !== undefined && (!Array.isArray(payload.tools) || payload.tools.length)) || (payload.tool_choice !== undefined && payload.tool_choice !== 'auto') || payload.parallel_tool_calls !== undefined) fail(`${prefix}_TOOL_CONFLICT`);
-    if (Array.isArray(payload.messages) && payload.messages.some(message => message?.role === 'tool' || message?.tool_calls !== undefined || message?.tool_call_id !== undefined)) fail(`${prefix}_TOOL_HISTORY_UNSUPPORTED`);
+    if ((effectivePayload.tools !== undefined && (!Array.isArray(effectivePayload.tools) || effectivePayload.tools.length)) || (effectivePayload.tool_choice !== undefined && effectivePayload.tool_choice !== 'auto') || effectivePayload.parallel_tool_calls !== undefined) fail(`${prefix}_TOOL_CONFLICT`);
+    if (Array.isArray(effectivePayload.messages) && effectivePayload.messages.some(message => message?.role === 'tool' || message?.tool_calls !== undefined || message?.tool_call_id !== undefined)) fail(`${prefix}_TOOL_HISTORY_UNSUPPORTED`);
   }
   const tools = stripToolAnnotations(payload.tools === undefined ? [] : payload.tools);
   const choice = payload.tool_choice === undefined ? 'auto' : payload.tool_choice;
@@ -786,6 +790,7 @@ export function normalizeChatRequest(payload, { allowAutoModel = false, maxImage
   const clonedTools = tools.length ? JSON.parse(serializedTools ?? JSON.stringify(tools)) : [];
   const body = { ...resolved, ...compat, ...(response_format ? { response_format } : {}), messages, tools: clonedTools, tool_choice: plainObject(choice) ? { type: 'function', function: { name: policy.forced } } : choice };
   if (payload[RESPONSE_TOOL_IDENTITIES]) body[RESPONSE_TOOL_IDENTITIES] = payload[RESPONSE_TOOL_IDENTITIES];
+  if (ignoredSearchParameters.length) body[IGNORED_SEARCH_PARAMETERS] = ignoredSearchParameters;
   const validatedStreamOpts = validateOpenAiStreamOptions(payload.stream_options, {
     stream: resolved.stream,
     allowIncludeUsage: true,

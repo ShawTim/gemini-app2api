@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { toChatAnnotations } from './openai-contract.mjs';
+import { toChatAnnotations, buildIgnoredParameterHeaders } from './openai-contract.mjs';
 import { responsesCallFields } from './responses-tool-namespaces.mjs';
 import { toResponsesUsage } from './openai-usage.mjs';
 export { toChatAnnotations };
@@ -9,7 +9,7 @@ const thinkingHeaders = result => ({
   ...(result.requestedThinkingLevel === undefined || result.requestedThinkingLevel === null ? {} : { 'X-Requested-Thinking-Level': String(result.requestedThinkingLevel) }),
   ...(result.requestedReasoningEffort === undefined ? {} : { 'X-Reasoning-Effort': result.requestedReasoningEffort }),
   ...(typeof result.nativeSearch?.grounding_verified === 'boolean' ? { 'X-Gemini-Grounding-Verified': String(result.nativeSearch.grounding_verified) } : {}),
-  ...(result.ignoredTokenParameters?.length ? { 'X-Gemini-Token-Limit': 'not-enforced', 'X-Gemini-Ignored-Parameters': result.ignoredTokenParameters.join(', ') } : {}),
+  ...buildIgnoredParameterHeaders(result),
 });
 const jsonHeaders = result => ({ 'Content-Type': 'application/json', ...thinkingHeaders(result), ...(result.incomplete ? { 'X-Gemini-Incomplete': 'true' } : {}) });
 const streamHeaders = { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' };

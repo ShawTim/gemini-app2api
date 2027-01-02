@@ -17,6 +17,7 @@ import { measurePromptImagePayload } from '../../src/openai-usage.mjs';
 import {
   CANONICAL_PROMPT_CHARS,
   freeTierEffectiveModel,
+  hasNativeToolInput,
   ignoresThinkingInput,
   normalizeChatRequest,
   resolveDefaultThinkingLevelEnv,
@@ -327,7 +328,7 @@ export function createOpenCodeFetch({
         // Models without a caller-facing thinking control ignore caller thinking hints entirely:
         // skip effort normalization/validation (conflicting or unknown values are ignored, not rejected)
         // and strip every thinking field before canonicalization.
-        if (ignoresThinkingInput(effectiveModel, { nativeTool: Boolean(payload.native_search || payload.native_youtube) })) {
+        if (ignoresThinkingInput(effectiveModel, { nativeTool: hasNativeToolInput(payload) })) {
           delete payload.thinking_level;
           delete payload.reasoning_effort;
           delete payload.reasoningEffort;

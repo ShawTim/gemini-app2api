@@ -13,6 +13,7 @@ import {
   isNativeYoutubeModeAllowed,
   isNativeToolThinkingPromotionAllowed,
   buildCanonicalPrompt,
+  collectOpenAiIgnoredParameters,
 } from "../openai-contract.mjs";
 import { attachmentKindForMime, inspectNativeToolReports, MAX_NATIVE_TOOL_STATUS_REPORTS } from "../../native-wire/robin-current.mjs";
 import { protocolError } from "../tool-protocol.mjs";
@@ -641,7 +642,9 @@ export async function runNativeToolTurn({ provider, accountId, body, onDelta, co
   };
   const effort = body.reasoning_effort ?? body.reasoning?.effort;
   if (effort !== undefined) result.requestedReasoningEffort = effort;
-  result.ignoredTokenParameters = ["max_tokens", "max_completion_tokens"].filter((key) => body[key] !== undefined);
+  const { ignoredTokenParameters, ignoredParameters } = collectOpenAiIgnoredParameters(body);
+  result.ignoredTokenParameters = ignoredTokenParameters;
+  if (ignoredParameters.length) result.ignoredParameters = ignoredParameters;
   if (report.quotaObservation) result.quotaObservation = report.quotaObservation;
   await onDelta({ content: result.content, response: result });
   return result;

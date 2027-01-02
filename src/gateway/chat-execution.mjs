@@ -6,6 +6,7 @@ import {
   CANONICAL_IMAGE_COUNT,
   MODEL_MODES,
   temporaryChatForMode,
+  collectOpenAiIgnoredParameters,
 } from "../openai-contract.mjs";
 import { RESPONSE_TOOL_IDENTITIES } from "../responses-tool-namespaces.mjs";
 import { normalizeAnthropicMessagesRequest } from "../anthropic-contract.mjs";
@@ -162,7 +163,7 @@ export function createChatExecutor({
       model: canonical.model,
       thinkingLevel: canonical.thinking_level,
       reasoningEffort: canonical.reasoning_effort ?? canonical.reasoning?.effort,
-      ignoredTokenParameters: ['max_tokens', 'max_completion_tokens'].filter(key => canonical[key] !== undefined),
+      ...collectOpenAiIgnoredParameters(canonical),
       promptChars: canonical[CANONICAL_PROMPT_CHARS] ?? 0,
       imageCount: canonical[CANONICAL_IMAGE_COUNT] ?? 0,
       deferEmptyStart: !playground && !accountTestId && !canonical.native_search && !canonical.native_youtube,

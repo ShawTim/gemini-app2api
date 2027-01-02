@@ -9,7 +9,7 @@ import { performance } from 'node:perf_hooks';
 import { MAX_NATIVE_TOOL_STATUS_REPORTS, attachmentKindForMime } from '../native-wire/robin-current.mjs';
 import { ProtocolError, protocolError, compileToolPolicy, isCompiledToolPolicy, createToolCallSplitter, extractLiteralSelfLinks, validateToolCompletion } from './tool-protocol.mjs';
 import { resolvePromptToolLimits } from './prompt-tool-schema.mjs';
-import { MODEL_ALIASES, MODEL_ATTRIBUTION, MODEL_MODES, MODEL_SPECS, NATIVE_MODELS, ATTRIBUTION_TESTS, PROMPT_MAX_BYTES, CANONICAL_BUILT, requiresAttribution, canonicalModel, normalizeChatRequest, buildCanonicalPrompt, temporaryChatForMode } from './openai-contract.mjs';
+import { MODEL_ALIASES, MODEL_ATTRIBUTION, MODEL_MODES, MODEL_SPECS, NATIVE_MODELS, ATTRIBUTION_TESTS, PROMPT_MAX_BYTES, CANONICAL_BUILT, requiresAttribution, canonicalModel, normalizeChatRequest, buildCanonicalPrompt, temporaryChatForMode, collectOpenAiIgnoredParameters } from './openai-contract.mjs';
 import { RESPONSE_TOOL_IDENTITIES } from './responses-tool-namespaces.mjs';
 import { safeNativeEvidence } from './gateway/native-evidence.mjs';
 import { mergeQuotaObservation } from './gateway/quota.mjs';
@@ -286,9 +286,11 @@ export class NativeDirectProvider {
     let firstVerifiedTextMarked = false;
     const outputShape = { nativeShareableTextBytes: 0, nativeThoughtsPresent: false, nativeThoughtBytes: 0, nativeStructuredOutputPresent: false, nativeRefusalPresent: false };
     const incremental = context.incrementalOutput === true && !body.response_format;
+    const { ignoredTokenParameters, ignoredParameters } = collectOpenAiIgnoredParameters(body);
     const identity = { id: 'chatcmpl-' + crypto.randomBytes(16).toString('hex'), created: Math.floor(Date.now() / 1000), model: body.model,
       [RESPONSE_TOOL_IDENTITIES]: body[RESPONSE_TOOL_IDENTITIES],
-      requestedThinkingLevel: body.thinking_level, ignoredTokenParameters: ['max_tokens', 'max_completion_tokens'].filter(key => body[key] !== undefined),
+      requestedThinkingLevel: body.thinking_level, ignoredTokenParameters,
+      ...(ignoredParameters.length ? { ignoredParameters } : {}),
       ...((body.reasoning_effort ?? body.reasoning?.effort) === undefined ? {} : { requestedReasoningEffort: body.reasoning_effort ?? body.reasoning?.effort }) };
     const preserveSelfLinks = policy.enabled ? extractLiteralSelfLinks(body) : null;
     const makeSplitter = () => createToolCallSplitter({ policy, stripGroundingSpans: !body.response_format, preserveSelfLinks });
@@ -860,7 +862,8 @@ export class NativeDirectProvider {
       }
       const effort = body.reasoning_effort ?? body.reasoning?.effort;
       if (effort !== undefined) result.requestedReasoningEffort = effort;
-      result.ignoredTokenParameters = ['max_tokens', 'max_completion_tokens'].filter(key => body[key] !== undefined);
+      result.ignoredTokenParameters = ignoredTokenParameters;
+      if (ignoredParameters.length) result.ignoredParameters = ignoredParameters;
       if (quotaObservation) result.quotaObservation = { ...quotaObservation, observedModel: body.model };
       if (snapshotId !== null) { result.revisionCount = revisionCount; result.textSnapshotPolicy = 'same-id-whole-text-replacement'; }
       result.nativeEvidence = safeNativeEvidence({ phase: 'validate', upstreamHttpStatus: httpStatus, grpcStatus: grpc,

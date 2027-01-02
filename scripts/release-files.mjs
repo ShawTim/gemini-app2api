@@ -40,6 +40,7 @@ export const GATEWAY_RUNTIME_FILES = Object.freeze([
   "src/tool-protocol.mjs",
   "src/prompt-tool-schema.mjs",
   "src/openai-contract.mjs",
+  "src/openai-search-compat.mjs",
   "src/openai-responses-contract.mjs",
   "src/openai-response-writers.mjs",
   "src/anthropic-contract.mjs",
