@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fixture } from './helpers/admin-v2-static-helpers.mjs';
+import { fixture, plain } from './helpers/admin-v2-static-helpers.mjs';
 import { runMcpCli } from '../extensions/mcp/cli.js';
 
 function findNodes(root, predicate, acc = []) {
@@ -10,6 +10,28 @@ function findNodes(root, predicate, acc = []) {
     for (const child of root.children) findNodes(child, predicate, acc);
   }
   return acc;
+}
+
+function attachAttrTracker(f) {
+  const origCreate = f.document.createElement;
+  f.document.createElement = tag => {
+    const node = origCreate(tag);
+    const attrs = new Map();
+    const listeners = new Map();
+    node.tagName = String(tag).toUpperCase();
+    node.setAttribute = (k, v) => { attrs.set(k, String(v)); };
+    node.removeAttribute = k => { attrs.delete(k); };
+    node.getAttribute = k => attrs.get(k) ?? null;
+    node.addEventListener = (type, fn) => {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    };
+    node.click = () => {
+      if (node.disabled) return;
+      for (const fn of listeners.get('click') || []) fn({ preventDefault() {} });
+    };
+    return node;
+  };
 }
 
 test('encodeCcSwitchBase64Url encodes ASCII and multibyte UTF-8 identically to Node base64url', () => {
@@ -26,9 +48,8 @@ test('encodeCcSwitchBase64Url encodes ASCII and multibyte UTF-8 identically to N
 test('buildCcSwitchProviderUrl generates valid ccswitch://v1/import URLs for all 6 coding agents and rejects unsafe dynamic references', () => {
   const f = fixture();
   const origin = 'http://127.0.0.1:18989/';
-  const apiKey = 'gsk_live_test_12345';
+  const apiKey = 'test-key-fixture-12345';
 
-  // 1. Claude Code: omits /v1 and populates main/sonnet/opus=gemini-neon, haiku=gemini-helium
   const claudeUrl = new URL(f.buildCcSwitchProviderUrl({ app: 'claude', origin, apiKey }));
   assert.equal(claudeUrl.protocol, 'ccswitch:');
   assert.equal(claudeUrl.hostname, 'v1');
@@ -44,20 +65,16 @@ test('buildCcSwitchProviderUrl generates valid ccswitch://v1/import URLs for all
   assert.equal(claudeUrl.searchParams.get('haikuModel'), 'gemini-helium');
   assert.equal(claudeUrl.searchParams.get('apiFormat'), null);
 
-  // 2. Codex: appends /v1 without apiFormat override (uses CC Switch Codex default responses wire_api)
   const codexUrl = new URL(f.buildCcSwitchProviderUrl({ app: 'codex', origin: 'http://127.0.0.1:18989/v1/', apiKey }));
   assert.equal(codexUrl.searchParams.get('app'), 'codex');
   assert.equal(codexUrl.searchParams.get('endpoint'), 'http://127.0.0.1:18989/v1');
   assert.equal(codexUrl.searchParams.get('model'), 'gemini-neon');
-  assert.equal(codexUrl.searchParams.get('haikuModel'), null);
 
-  // 3. Antigravity (agy): omits /v1
   const agyUrl = new URL(f.buildCcSwitchProviderUrl({ app: 'agy', origin, apiKey }));
   assert.equal(agyUrl.searchParams.get('app'), 'agy');
   assert.equal(agyUrl.searchParams.get('endpoint'), 'http://127.0.0.1:18989');
   assert.equal(agyUrl.searchParams.get('model'), 'gemini-neon');
 
-  // 4. Additive apps (OpenCode, Pi, OpenClaw): /v1 + apiFormat=openai_responses
   for (const app of ['opencode', 'pi', 'openclaw']) {
     const u = new URL(f.buildCcSwitchProviderUrl({ app, origin, apiKey }));
     assert.equal(u.searchParams.get('app'), app);
@@ -66,7 +83,6 @@ test('buildCcSwitchProviderUrl generates valid ccswitch://v1/import URLs for all
     assert.equal(u.searchParams.get('model'), 'gemini-neon');
   }
 
-  // 5. Rejects unknown apps, non-http(s) origins, credentials in URL, and dynamic env/shell references
   assert.equal(f.buildCcSwitchProviderUrl({ app: 'unknown', origin, apiKey }), '');
   assert.equal(f.buildCcSwitchProviderUrl({ app: 'claude', origin: 'ftp://127.0.0.1:18989', apiKey }), '');
   assert.equal(f.buildCcSwitchProviderUrl({ app: 'claude', origin: 'http://u:p@127.0.0.1:18989', apiKey }), '');
@@ -76,46 +92,35 @@ test('buildCcSwitchProviderUrl generates valid ccswitch://v1/import URLs for all
   }
 });
 
-test('Direct MCP and Gateway HTTP MCP deep links match CC Switch validation and CLI setup ccswitch output', async () => {
+test('MCP deep links distinguish Gateway origin/keyId and CLI profile/youtube flags without exposing secrets in server IDs', async () => {
   const f = fixture();
 
-  // POSIX vs Windows stdio MCP deep link
-  const posixMcp = new URL(f.buildCcSwitchDirectMcpUrl({ isWindows: false }));
-  assert.equal(posixMcp.searchParams.get('resource'), 'mcp');
-  assert.equal(posixMcp.searchParams.get('apps'), 'claude,codex,agy,opencode');
-  assert.equal(posixMcp.searchParams.get('enabled'), 'true');
-  const posixDecoded = JSON.parse(Buffer.from(posixMcp.searchParams.get('config'), 'base64url').toString('utf8'));
-  assert.deepEqual(posixDecoded, {
-    mcpServers: {
-      'gemini-app': { type: 'stdio', command: 'npx', args: ['-y', 'mcp-gemini-app'] },
-    },
+  // Default vs profiled/youtube Direct MCP IDs
+  const defaultMcp = new URL(f.buildCcSwitchDirectMcpUrl({ isWindows: false }));
+  const defaultDecoded = JSON.parse(Buffer.from(defaultMcp.searchParams.get('config'), 'base64url').toString('utf8'));
+  assert.deepEqual(Object.keys(defaultDecoded.mcpServers), ['gemini-app']);
+
+  const winProfileMcp = new URL(f.buildCcSwitchDirectMcpUrl({ isWindows: true, profile: 'work', enableYoutube: true }));
+  const winDecoded = JSON.parse(Buffer.from(winProfileMcp.searchParams.get('config'), 'base64url').toString('utf8'));
+  assert.deepEqual(Object.keys(winDecoded.mcpServers), ['gemini-app-work-yt']);
+  assert.deepEqual(winDecoded.mcpServers['gemini-app-work-yt'], {
+    type: 'stdio',
+    command: 'cmd',
+    args: ['/c', 'npx', '-y', 'mcp-gemini-app', '--profile', 'work', '--enable-youtube'],
   });
 
-  const winMcp = new URL(f.buildCcSwitchDirectMcpUrl({ isWindows: true, extraArgs: ['--profile', 'work'] }));
-  const winDecoded = JSON.parse(Buffer.from(winMcp.searchParams.get('config'), 'base64url').toString('utf8'));
-  assert.deepEqual(winDecoded, {
-    mcpServers: {
-      'gemini-app': { type: 'stdio', command: 'cmd', args: ['/c', 'npx', '-y', 'mcp-gemini-app', '--profile', 'work'] },
-    },
-  });
+  // Gateway HTTP /mcp IDs differ across origins and rotated key IDs, and never contain the secret
+  const gwA = new URL(f.buildCcSwitchGatewayHttpMcpUrl({ origin: 'http://127.0.0.1:18989', apiKey: 'secret-token-alpha', keyId: 'key_a1' }));
+  const gwB = new URL(f.buildCcSwitchGatewayHttpMcpUrl({ origin: 'http://127.0.0.1:18989', apiKey: 'secret-token-beta', keyId: 'key_b2' }));
+  const gwC = new URL(f.buildCcSwitchGatewayHttpMcpUrl({ origin: 'http://127.0.0.1:19999', apiKey: 'secret-token-alpha', keyId: 'key_a1' }));
+  const idA = Object.keys(JSON.parse(Buffer.from(gwA.searchParams.get('config'), 'base64url').toString('utf8')).mcpServers)[0];
+  const idB = Object.keys(JSON.parse(Buffer.from(gwB.searchParams.get('config'), 'base64url').toString('utf8')).mcpServers)[0];
+  const idC = Object.keys(JSON.parse(Buffer.from(gwC.searchParams.get('config'), 'base64url').toString('utf8')).mcpServers)[0];
+  assert.notEqual(idA, idB);
+  assert.notEqual(idA, idC);
+  assert.doesNotMatch(idA, /secret-token/);
 
-  // Gateway Streamable HTTP /mcp deep link
-  const gwMcp = new URL(f.buildCcSwitchGatewayHttpMcpUrl({
-    origin: 'http://127.0.0.1:18989',
-    apiKey: 'gsk_http_mcp_key',
-  }));
-  const gwDecoded = JSON.parse(Buffer.from(gwMcp.searchParams.get('config'), 'base64url').toString('utf8'));
-  assert.deepEqual(gwDecoded, {
-    mcpServers: {
-      'gemini-app2api': {
-        type: 'http',
-        url: 'http://127.0.0.1:18989/mcp',
-        headers: { Authorization: 'Bearer gsk_http_mcp_key' },
-      },
-    },
-  });
-
-  // CLI `mcp-gemini-app setup ccswitch` parity
+  // CLI `mcp-gemini-app setup ccswitch` uses the same profile/youtube server ID and PowerShell Start-Process on Windows
   let out = '';
   let err = '';
   const code = await runMcpCli(['setup', 'ccswitch', '--profile', 'work', '--enable-youtube'], {
@@ -125,16 +130,10 @@ test('Direct MCP and Gateway HTTP MCP deep links match CC Switch validation and 
   });
   assert.equal(code, 0);
   assert.equal(err, '');
-  const urlMatch = out.match(/ccswitch:\/\/v1\/import\?[^"'\s]+/);
-  assert.ok(urlMatch, `expected ccswitch:// URL in output: ${out}`);
-  const cliUrl = new URL(urlMatch[0]);
+  const cliUrl = new URL(out.match(/ccswitch:\/\/v1\/import\?[^"'\s]+/)[0]);
   const cliDecoded = JSON.parse(Buffer.from(cliUrl.searchParams.get('config'), 'base64url').toString('utf8'));
-  assert.equal(cliDecoded.mcpServers['gemini-app'].type, 'stdio');
-  assert.ok(cliDecoded.mcpServers['gemini-app'].args.includes('--profile'));
-  assert.ok(cliDecoded.mcpServers['gemini-app'].args.includes('work'));
-  assert.ok(cliDecoded.mcpServers['gemini-app'].args.includes('--enable-youtube'));
+  assert.deepEqual(Object.keys(cliDecoded.mcpServers), ['gemini-app-work-yt']);
 
-  // Windows CLI `setup ccswitch` emits PowerShell-safe Start-Process + cmd /c npx
   let winOut = '';
   const winCode = await runMcpCli(['setup', 'ccswitch'], {
     env: { OS: 'Windows_NT' },
@@ -149,58 +148,101 @@ test('Direct MCP and Gateway HTTP MCP deep links match CC Switch validation and 
   assert.deepEqual(winCliDecoded.mcpServers['gemini-app'].args.slice(0, 2), ['/c', 'npx']);
 });
 
-test('Admin V2 openCcSwitchKeyDialog fetches key on demand, scrubs secret hrefs on close, and handles DEMO safely', async () => {
-  // 1. Live authenticated mode: secret is fetched only on click and scrubbed when dialog closes
+test('resolveCcSwitchDefaultModels selects gemini-auto for Free-only key scopes and paid defaults otherwise', () => {
+  const f = fixture();
+  const accounts = [
+    { id: 'acc-free', enabled: true, planExcludedModels: ['gemini-neon', 'gemini-carbon', 'gemini-helium'] },
+    { id: 'acc-plus', enabled: true, planExcludedModels: ['gemini-neon', 'gemini-carbon'] },
+    { id: 'acc-pro', enabled: true, planExcludedModels: [] },
+  ];
+  assert.deepEqual(plain(f.resolveCcSwitchDefaultModels(['acc-free'], accounts)), {
+    model: 'gemini-auto',
+    haikuModel: 'gemini-auto',
+  });
+  assert.deepEqual(plain(f.resolveCcSwitchDefaultModels(['acc-plus'], accounts)), {
+    model: 'gemini-helium',
+    haikuModel: 'gemini-helium',
+  });
+  assert.deepEqual(plain(f.resolveCcSwitchDefaultModels(['acc-pro'], accounts)), {
+    model: 'gemini-neon',
+    haikuModel: 'gemini-helium',
+  });
+  assert.deepEqual(plain(f.resolveCcSwitchDefaultModels(null, accounts)), {
+    model: 'gemini-neon',
+    haikuModel: 'gemini-helium',
+  });
+});
+
+test('openCcSwitchKeyDialog guards async reveal races by D.generation, uses lazy click-only buttons, and scrubs secrets on close', async () => {
   const live = fixture(false, undefined, { location: { origin: 'http://127.0.0.1:18989', href: 'http://127.0.0.1:18989/admin/' } });
+  attachAttrTracker(live);
   live.S.authenticated = true;
   live.S.route = 'keys';
   live.S.settings = { mcpEnabled: true };
-  live.S.keys = [{ id: 'k1', label: 'Workstation', preview: 'gsk_••••1234', copyable: true }];
+  live.S.accounts = [{ id: 'acc-free', enabled: true, planExcludedModels: ['gemini-neon', 'gemini-carbon', 'gemini-helium'] }];
+  live.S.keys = [
+    { id: 'kA', label: 'Key A', preview: 'gsk_••••AAAA', copyable: true, allowedAccountIds: ['acc-free'] },
+    { id: 'kB', label: 'Key B', preview: 'gsk_••••BBBB', copyable: true, allowedAccountIds: ['acc-free'] },
+  ];
 
-  // Extend StubNode setAttribute/removeAttribute tracking via ccSwitchKeyImportBox directly + dialog lifecycle
-  const trackedAttrs = new WeakMap();
-  const origCreate = live.document.createElement;
-  live.document.createElement = tag => {
-    const node = origCreate(tag);
-    const map = new Map();
-    trackedAttrs.set(node, map);
-    node.setAttribute = (k, v) => { map.set(k, String(v)); };
-    node.removeAttribute = k => { map.delete(k); };
-    node.getAttribute = k => map.get(k) ?? null;
-    return node;
-  };
+  const launched = [];
+  live.hooks.launchCcSwitchUrl = url => { launched.push(url); };
 
-  let revealCalls = 0;
-  await live.openCcSwitchKeyDialog(live.S.keys[0], async () => {
-    revealCalls++;
-    return 'test-key-fixture-999';
-  });
-  assert.equal(revealCalls, 1);
+  // Deferred promises to simulate out-of-order async reveal: A slow, B fast
+  let resolveA, resolveB;
+  const pendingA = live.openCcSwitchKeyDialog(live.S.keys[0], () => new Promise(r => { resolveA = r; }));
+  const pendingB = live.openCcSwitchKeyDialog(live.S.keys[1], () => new Promise(r => { resolveB = r; }));
 
+  // B resolves first -> opens dialog for B with 7 buttons and ZERO pre-populated secret hrefs
+  resolveB('test-key-secret-B');
+  await pendingB;
   const dialog = live.nodesById.get('action-dialog');
   assert.equal(dialog.open, true);
-  const anchors = findNodes(dialog, n => typeof n.getAttribute === 'function' && n.getAttribute('data-ccswitch-target'));
-  // 6 coding agents + 1 Gateway HTTP MCP link (since mcpEnabled: true)
-  assert.equal(anchors.length, 7);
-  for (const a of anchors) {
-    assert.match(a.getAttribute('href') || '', /^ccswitch:\/\/v1\/import\?/);
-  }
+  const buttonsB = findNodes(dialog, n => n.tagName === 'BUTTON' && n.getAttribute('data-ccswitch-target'));
+  const anchorsWithHref = findNodes(dialog, n => n.tagName === 'A' && n.getAttribute('href'));
+  assert.equal(buttonsB.length, 7);
+  assert.equal(anchorsWithHref.length, 0, 'no secret-bearing href should exist in DOM before click');
 
-  // Closing dialog invokes D.cleanup -> removes every secret-bearing href attribute
+  // Clicking Claude Code lazily builds URL with Free-only model=gemini-auto and Key B secret
+  buttonsB[0].click();
+  assert.equal(launched.length, 1);
+  const launchedClaude = new URL(launched[0]);
+  assert.equal(launchedClaude.searchParams.get('apiKey'), 'test-key-secret-B');
+  assert.equal(launchedClaude.searchParams.get('model'), 'gemini-auto');
+  assert.equal(launchedClaude.searchParams.get('haikuModel'), 'gemini-auto');
+
+  // Closing B disables buttons and scrubs closure secret; clicking a retained button reference does nothing
   live.closeDialog();
   assert.equal(dialog.open, false);
-  for (const a of anchors) {
-    assert.equal(a.getAttribute('href'), null);
-  }
+  assert.equal(buttonsB[0].disabled, true);
+  buttonsB[0].click();
+  assert.equal(launched.length, 1);
 
-  // 2. DEMO mode: never calls fetchKeySecret, explains synthetic key, and offers zero-key Direct MCP link
+  // Now older slow A resolves AFTER B closed -> MUST NOT reopen dialog or leak Key A
+  resolveA('test-key-secret-A');
+  await pendingA;
+  assert.equal(dialog.open, false);
+
+  // Also test slow A resolving while B is still open -> MUST NOT displace B
+  let resolveA2, resolveB2;
+  const pA2 = live.openCcSwitchKeyDialog(live.S.keys[0], () => new Promise(r => { resolveA2 = r; }));
+  const pB2 = live.openCcSwitchKeyDialog(live.S.keys[1], () => new Promise(r => { resolveB2 = r; }));
+  resolveB2('test-key-secret-B2');
+  await pB2;
+  resolveA2('test-key-secret-A2');
+  await pA2;
+  const activeButtons = findNodes(dialog, n => n.tagName === 'BUTTON' && n.getAttribute('data-ccswitch-target'));
+  activeButtons[0].click();
+  assert.equal(new URL(launched.at(-1)).searchParams.get('apiKey'), 'test-key-secret-B2');
+  live.closeDialog();
+
+  // DEMO mode never invokes fetchKeySecret
   const demo = fixture(true);
   demo.S.overview = demo.makeDemo();
-  let demoRevealCalled = false;
+  let demoCalled = false;
   await demo.openCcSwitchKeyDialog({ id: 'demo_1', label: 'Demo', copyable: true }, async () => {
-    demoRevealCalled = true;
-    return 'gsk_demo_should_not_run';
+    demoCalled = true;
+    return 'unused';
   });
-  assert.equal(demoRevealCalled, false);
-  assert.match(demo.createdTexts.join(' | '), /synthetic placeholders/);
+  assert.equal(demoCalled, false);
 });

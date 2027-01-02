@@ -5,6 +5,7 @@ import {
   S,
   D,
   el,
+  btn,
   badge,
   notice,
   icon,
@@ -13,7 +14,9 @@ import {
   openDialog,
   toast,
   safeError,
+  hooks,
 } from './state.js';
+import { modelExcludedByPlan } from './accounts.js';
 
 const BASE64URL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
@@ -75,6 +78,39 @@ function encodeCcSwitchBase64Url(input) {
   return out;
 }
 
+function fnv1a32Hex(input) {
+  let hash = 0x811c9dc5;
+  for (const b of utf8Bytes(input)) {
+    hash ^= b;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0');
+}
+
+function sanitizeCcSwitchIdPart(value, maxLen = 16) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, maxLen);
+}
+
+function buildCcSwitchGatewayMcpServerId({ origin, keyId = '' } = {}) {
+  const cleanOrigin = normalizeCcSwitchOrigin(origin);
+  if (!cleanOrigin) return 'gemini-app2api';
+  const originHash = fnv1a32Hex(cleanOrigin);
+  const keySlug = sanitizeCcSwitchIdPart(keyId, 16);
+  return keySlug ? `gemini-app2api-${originHash}-${keySlug}` : `gemini-app2api-${originHash}`;
+}
+
+function buildCcSwitchDirectMcpServerId({ profile = 'default', enableYoutube = false } = {}) {
+  const cleanProfile = sanitizeCcSwitchIdPart(profile, 24);
+  const parts = ['gemini-app'];
+  if (cleanProfile && cleanProfile !== 'default') parts.push(cleanProfile);
+  if (enableYoutube) parts.push('yt');
+  return parts.join('-');
+}
+
 function normalizeCcSwitchOrigin(rawOrigin) {
   const cleaned = String(rawOrigin || '').trim().replace(/\/v1(?:beta)?\/?$/, '').replace(/\/+$/, '');
   if (!cleaned) return '';
@@ -100,6 +136,26 @@ function hasDynamicCcSwitchReference(value) {
 function detectWindowsClient(nav = globalThis.navigator) {
   const platform = String(nav?.userAgentData?.platform || nav?.platform || nav?.userAgent || '');
   return /\bwin(?:32|64|dows)\b/i.test(platform);
+}
+
+function resolveCcSwitchDefaultModels(allowedAccountIds = null, accounts = S.accounts || S.overview?.accounts || []) {
+  const list = Array.isArray(accounts) ? accounts : [];
+  const scoped = Array.isArray(allowedAccountIds)
+    ? list.filter(a => allowedAccountIds.includes(a.id))
+    : list;
+  const active = scoped.filter(a => a.enabled);
+  const pool = active.length ? active : scoped;
+  if (!pool.length) return { model: 'gemini-neon', haikuModel: 'gemini-helium' };
+  const supports = m => pool.some(a => !modelExcludedByPlan(a, m));
+  const model = supports('gemini-neon')
+    ? 'gemini-neon'
+    : supports('gemini-carbon')
+      ? 'gemini-carbon'
+      : supports('gemini-helium')
+        ? 'gemini-helium'
+        : 'gemini-auto';
+  const haikuModel = supports('gemini-helium') ? 'gemini-helium' : 'gemini-auto';
+  return { model, haikuModel };
 }
 
 function buildCcSwitchProviderUrl({
@@ -143,14 +199,24 @@ function buildCcSwitchProviderUrl({
 function buildCcSwitchDirectMcpUrl({
   apps = CCSWITCH_DEFAULT_MCP_APPS,
   isWindows = detectWindowsClient(),
+  profile = 'default',
+  enableYoutube = false,
   extraArgs = [],
 } = {}) {
   const cleanApps = String(apps || CCSWITCH_DEFAULT_MCP_APPS).trim() || CCSWITCH_DEFAULT_MCP_APPS;
-  const npxArgs = ['-y', 'mcp-gemini-app', ...extraArgs.filter(a => typeof a === 'string' && a.length > 0)];
+  const cleanProfile = String(profile || 'default').trim() || 'default';
+  const npxArgs = [
+    '-y',
+    'mcp-gemini-app',
+    ...(cleanProfile !== 'default' ? ['--profile', cleanProfile] : []),
+    ...(enableYoutube ? ['--enable-youtube'] : []),
+    ...extraArgs.filter(a => typeof a === 'string' && a.length > 0),
+  ];
   const serverSpec = isWindows
     ? { type: 'stdio', command: 'cmd', args: ['/c', 'npx', ...npxArgs] }
     : { type: 'stdio', command: 'npx', args: npxArgs };
-  const config = encodeCcSwitchBase64Url(JSON.stringify({ mcpServers: { 'gemini-app': serverSpec } }));
+  const serverId = buildCcSwitchDirectMcpServerId({ profile: cleanProfile, enableYoutube });
+  const config = encodeCcSwitchBase64Url(JSON.stringify({ mcpServers: { [serverId]: serverSpec } }));
   const params = new URLSearchParams([
     ['resource', 'mcp'],
     ['apps', cleanApps],
@@ -163,15 +229,17 @@ function buildCcSwitchDirectMcpUrl({
 function buildCcSwitchGatewayHttpMcpUrl({
   origin,
   apiKey,
+  keyId = '',
   apps = CCSWITCH_DEFAULT_MCP_APPS,
 } = {}) {
   const cleanOrigin = normalizeCcSwitchOrigin(origin);
   const cleanKey = String(apiKey || '').trim();
   const cleanApps = String(apps || CCSWITCH_DEFAULT_MCP_APPS).trim() || CCSWITCH_DEFAULT_MCP_APPS;
   if (!cleanOrigin || !cleanKey || hasDynamicCcSwitchReference(cleanKey)) return '';
+  const serverId = buildCcSwitchGatewayMcpServerId({ origin: cleanOrigin, keyId });
   const payload = {
     mcpServers: {
-      'gemini-app2api': {
+      [serverId]: {
         type: 'http',
         url: `${cleanOrigin}/mcp`,
         headers: { Authorization: `Bearer ${cleanKey}` },
@@ -187,6 +255,18 @@ function buildCcSwitchGatewayHttpMcpUrl({
   return `ccswitch://v1/import?${params.toString()}`;
 }
 
+function launchCcSwitchUrl(url) {
+  if (!url || !url.startsWith('ccswitch://v1/import?')) return false;
+  if (typeof hooks.launchCcSwitchUrl === 'function') {
+    hooks.launchCcSwitchUrl(url);
+    return true;
+  }
+  const anchor = el('a', { href: url });
+  if (typeof anchor.click === 'function') anchor.click();
+  anchor.removeAttribute('href');
+  return true;
+}
+
 function ccSwitchDirectMcpButton(attrs = {}) {
   const href = buildCcSwitchDirectMcpUrl();
   return el(
@@ -194,49 +274,56 @@ function ccSwitchDirectMcpButton(attrs = {}) {
     {
       href,
       class: 'button compact',
-      'data-ccswitch-mcp': 'direct',
+      'data-ccswitch-mcp': 'standalone',
       title: L(
-        'Standalone Direct-OAuth npx -y mcp-gemini-app (for Gateway /mcp + API key, use API Keys → CC Switch).',
-        '獨立 Direct-OAuth npx -y mcp-gemini-app（如需匯入閘道 /mcp 與 API 金鑰，請到「API 金鑰 → CC Switch」）。',
-        '独立 Direct-OAuth npx -y mcp-gemini-app（如需导入网关 /mcp 与 API 密钥，请前往「API 密钥 → CC Switch」）。',
+        'Installs standalone npx -y mcp-gemini-app (uses your MCP profile connection mode; for Gateway /mcp + API key, use API Keys → CC Switch).',
+        '安裝獨立 npx -y mcp-gemini-app（沿用你的 MCP profile 連線模式；如需匯入閘道 /mcp 與 API 金鑰，請到「API 金鑰 → CC Switch」）。',
+        '安装独立 npx -y mcp-gemini-app（沿用你的 MCP profile 连接模式；如需导入网关 /mcp 与 API 密钥，请前往「API 密钥 → CC Switch」）。',
       ),
       ...attrs,
     },
     icon('arrow'),
-    L('Direct-OAuth MCP → CC Switch', '匯入 Direct MCP 至 CC Switch', '导入 Direct MCP 至 CC Switch'),
+    L('Standalone MCP (stdio) → CC Switch', '匯入獨立 MCP (stdio) 至 CC Switch', '导入独立 MCP (stdio) 至 CC Switch'),
   );
 }
 
-function ccSwitchKeyImportBox(secret, { origin = gatewayOrigin('') } = {}) {
+function ccSwitchKeyImportBox(secret, { origin = gatewayOrigin(''), keyId = '', allowedAccountIds = null } = {}) {
   const cleanOrigin = normalizeCcSwitchOrigin(origin);
-  const links = [];
-  const makeLink = (label, href, targetId) => {
-    const anchor = el(
-      'a',
-      {
-        href,
-        class: 'button compact ccswitch-link',
-        'data-ccswitch-target': targetId,
+  const { model, haikuModel } = resolveCcSwitchDefaultModels(allowedAccountIds);
+  const secretBox = { value: String(secret || '').trim() };
+  const buttons = [];
+
+  const makeAction = (label, targetId, buildUrl) => {
+    const control = btn(
+      [icon('arrow'), label],
+      () => {
+        if (!secretBox.value) return;
+        const url = buildUrl(secretBox.value);
+        if (url) launchCcSwitchUrl(url);
       },
-      icon('arrow'),
-      label,
+      { class: 'compact ccswitch-link', 'data-ccswitch-target': targetId },
     );
-    links.push(anchor);
-    return anchor;
+    buttons.push(control);
+    return control;
   };
 
-  const targetNodes = cleanOrigin
-    ? CCSWITCH_PROVIDER_TARGETS.map(target => {
-        const href = buildCcSwitchProviderUrl({ app: target.app, origin: cleanOrigin, apiKey: secret });
-        return href ? makeLink(target.label, href, target.app) : null;
-      }).filter(Boolean)
+  const targetNodes = cleanOrigin && secretBox.value
+    ? CCSWITCH_PROVIDER_TARGETS.map(target =>
+        makeAction(target.label, target.app, liveKey =>
+          buildCcSwitchProviderUrl({ app: target.app, origin: cleanOrigin, apiKey: liveKey, model, haikuModel }),
+        ),
+      )
     : [];
 
-  if (cleanOrigin && mcpEndpointEnabled()) {
-    const mcpHref = buildCcSwitchGatewayHttpMcpUrl({ origin: cleanOrigin, apiKey: secret });
-    if (mcpHref) targetNodes.push(makeLink('Gateway MCP (/mcp)', mcpHref, 'mcp-http'));
+  if (cleanOrigin && secretBox.value && mcpEndpointEnabled()) {
+    targetNodes.push(
+      makeAction('Gateway MCP (/mcp)', 'mcp-http', liveKey =>
+        buildCcSwitchGatewayHttpMcpUrl({ origin: cleanOrigin, apiKey: liveKey, keyId }),
+      ),
+    );
   }
 
+  const modelSummary = model === haikuModel ? model : `${model} / ${haikuModel}`;
   const node = el(
     'div',
     { class: 'ccswitch-box', 'data-ccswitch-box': 'provider' },
@@ -248,17 +335,18 @@ function ccSwitchKeyImportBox(secret, { origin = gatewayOrigin('') } = {}) {
       'p',
       { class: 'help' },
       L(
-        'Opens the local CC Switch desktop app confirmation dialog with this endpoint, API key, and gemini-neon / gemini-helium defaults.',
-        '開啟本機 CC Switch 桌面應用的確認視窗，自動預填此端點、API 金鑰及 gemini-neon／gemini-helium 預設模型。',
-        '打开本机 CC Switch 桌面应用的确认窗口，自动预填此端点、API 密钥及 gemini-neon / gemini-helium 默认模型。',
+        `Built on click only (not placed in DOM links). Passes this endpoint, API key, and ${modelSummary} defaults to the local CC Switch confirmation dialog. If an MCP server ID already exists in CC Switch, remove or edit it there to replace settings.`,
+        `點擊按鈕時才即時產生連結（不會預先寫入頁面連結），將此端點、API 金鑰與 ${modelSummary} 預設模型傳送至本機 CC Switch 確認視窗。如 CC Switch 已存在相同 MCP 伺服器 ID，請先於 CC Switch 編輯或移除舊項目。`,
+        `点击按钮时才即时生成链接（不会预先写入页面链接），将此端点、API 密钥与 ${modelSummary} 默认模型传送至本机 CC Switch 确认窗口。如 CC Switch 已存在相同 MCP 服务器 ID，请先在 CC Switch 中编辑或移除旧项目。`,
       ),
     ),
   );
 
   const scrub = () => {
-    for (const anchor of links) anchor.removeAttribute('href');
+    secretBox.value = '';
+    for (const control of buttons) control.disabled = true;
   };
-  return { node, scrub };
+  return { node, scrub, model, haikuModel };
 }
 
 async function openCcSwitchKeyDialog(k, fetchKeySecret) {
@@ -266,9 +354,9 @@ async function openCcSwitchKeyDialog(k, fetchKeySecret) {
     openDialog(
       L('Import into CC Switch', '匯入至 CC Switch', '导入至 CC Switch'),
       L(
-        'Demo API keys are synthetic placeholders and are not valid credentials. You can still test one-click Direct-OAuth MCP import below.',
-        '示範模式的 API 金鑰為合成佔位值，並非有效憑證。你仍可在下方測試免金鑰 Direct-OAuth MCP 一鍵匯入。',
-        '演示模式的 API 密钥为合成占位值，并非有效凭证。你仍可在下方测试免密钥 Direct-OAuth MCP 一键导入。',
+        'Demo API keys are synthetic placeholders and are not valid credentials. You can still test standalone MCP (stdio) import below.',
+        '示範模式的 API 金鑰為合成佔位值，並非有效憑證。你仍可在下方測試獨立 MCP (stdio) 一鍵匯入。',
+        '演示模式的 API 密钥为合成占位值，并非有效凭证。你仍可在下方测试独立 MCP (stdio) 一键导入。',
       ),
       el(
         'div',
@@ -282,22 +370,33 @@ async function openCcSwitchKeyDialog(k, fetchKeySecret) {
   }
   if (!S.authenticated || k?.copyable === false) return;
   const epoch = S.epoch, routeEpoch = S.routeEpoch, startRoute = S.route;
+  openDialog(
+    L('Import into CC Switch', '匯入至 CC Switch', '导入至 CC Switch'),
+    L('Loading API key for local CC Switch handoff…', '正在讀取 API 金鑰以準備本機 CC Switch 匯入…', '正在读取 API 密钥以准备本机 CC Switch 导入…'),
+    el('div', { class: 'loading' }, L('Loading…', '載入中…', '加载中…')),
+    null,
+  );
+  const dialogGen = D.generation;
   const stale = () =>
     epoch !== S.epoch ||
     routeEpoch !== S.routeEpoch ||
+    D.generation !== dialogGen ||
     !S.authenticated ||
     S.route !== startRoute ||
     (Array.isArray(S.keys) && !S.keys.some(item => item.id === k.id && !item.revokedAt));
   try {
     const secret = await fetchKeySecret(k);
     if (stale()) return;
-    const { node, scrub } = ccSwitchKeyImportBox(secret);
+    const { node, scrub } = ccSwitchKeyImportBox(secret, {
+      keyId: k.id,
+      allowedAccountIds: k.allowedAccountIds,
+    });
     openDialog(
       L('Import into CC Switch', '匯入至 CC Switch', '导入至 CC Switch'),
       L(
-        'Select a target client to launch CC Switch confirmation. Your API key is embedded only in these temporary links and cleared when this dialog closes.',
-        '選擇目標客戶端以開啟 CC Switch 確認視窗。API 金鑰僅存在於此暫時連結中，關閉視窗時會即時清除。',
-        '选择目标客户端以打开 CC Switch 确认窗口。API 密钥仅存在于此临时链接中，关闭窗口时会立即清除。',
+        'Select a target client to pass this endpoint and API key to the local CC Switch confirmation dialog. No key is embedded in page links before you click.',
+        '選擇目標客戶端以將此端點與 API 金鑰傳送至本機 CC Switch 確認視窗。點擊前不會將金鑰寫入頁面連結。',
+        '选择目标客户端以将此端点与 API 密钥传送至本机 CC Switch 确认窗口。点击前不会将密钥写入页面链接。',
       ),
       el(
         'div',
@@ -317,9 +416,13 @@ export {
   CCSWITCH_PROVIDER_TARGETS,
   CCSWITCH_DEFAULT_MCP_APPS,
   encodeCcSwitchBase64Url,
+  buildCcSwitchGatewayMcpServerId,
+  buildCcSwitchDirectMcpServerId,
+  resolveCcSwitchDefaultModels,
   buildCcSwitchProviderUrl,
   buildCcSwitchDirectMcpUrl,
   buildCcSwitchGatewayHttpMcpUrl,
+  launchCcSwitchUrl,
   ccSwitchDirectMcpButton,
   ccSwitchKeyImportBox,
   openCcSwitchKeyDialog,

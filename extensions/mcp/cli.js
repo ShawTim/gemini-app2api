@@ -809,8 +809,13 @@ export async function runMcpCli(
     const ccSwitchMcpSpec = isWin
       ? { type: 'stdio', command: 'cmd', args: ['/c', 'npx', ...npxArgs] }
       : { type: 'stdio', command: 'npx', args: npxArgs };
+    const ccSwitchServerId = [
+      'gemini-app',
+      ...(normalizedProfile !== 'default' ? [normalizedProfile.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24)] : []),
+      ...(enableYoutube ? ['yt'] : []),
+    ].filter(Boolean).join('-');
     const ccSwitchConfigB64 = Buffer.from(
-      JSON.stringify({ mcpServers: { 'gemini-app': ccSwitchMcpSpec } }),
+      JSON.stringify({ mcpServers: { [ccSwitchServerId]: ccSwitchMcpSpec } }),
       'utf8',
     ).toString('base64url');
     const ccSwitchUrl = `ccswitch://v1/import?${new URLSearchParams([

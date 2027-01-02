@@ -1,4 +1,7 @@
 import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { source, html, css, plain, fixture } from './helpers/admin-v2-static-helpers.mjs';
@@ -13,38 +16,63 @@ test('entry point has local assets, dialog semantics, viewport and no external d
   assert.doesNotMatch(source, /\.innerHTML\s*=|eval\(|new Function\(/);
 });
 
-test('all admin-v2 ES modules resolve every relative import against real named exports and gateway static asset map', () => {
-  const adminDir = new URL('../src/admin-v2/', import.meta.url);
+test('all admin-v2 ES modules link via real V8 vm.SourceTextModule from index.html and match gateway static asset map', () => {
+  const adminDir = fileURLToPath(new URL('../src/admin-v2/', import.meta.url));
   const gatewayApp = fs.readFileSync(new URL('../src/gateway/app.mjs', import.meta.url), 'utf8');
-  const jsFiles = fs.readdirSync(adminDir).filter(f => f.endsWith('.js'));
-  const exportsByFile = new Map();
-  for (const file of jsFiles) {
-    const code = fs.readFileSync(new URL(file, adminDir), 'utf8');
-    const names = new Set();
-    for (const block of code.matchAll(/export\s*\{([\s\S]*?)\}/g)) {
-      for (const raw of block[1].split(',')) {
-        const exported = raw.trim().split(/\s+as\s+/).pop().trim();
-        if (exported) names.add(exported);
-      }
+  const scriptMatches = [...html.matchAll(/<script\b[^>]*\btype=["']module["'][^>]*>/gi)];
+  assert.ok(scriptMatches.length > 0, 'index.html must declare a module entry script');
+  const entrySources = scriptMatches.map(m => {
+    const src = m[0].match(/\bsrc=["']([^"']+)["']/i)?.[1];
+    assert.ok(src && src.startsWith('./'), `module script src must be local relative path, got: ${src}`);
+    return src;
+  });
+
+  const linkerScript = `
+    import fs from 'node:fs';
+    import path from 'node:path';
+    import vm from 'node:vm';
+    import { pathToFileURL, fileURLToPath } from 'node:url';
+    const adminDir = process.env.ADMIN_DIR;
+    const entries = JSON.parse(process.env.ADMIN_ENTRIES);
+    const context = vm.createContext({});
+    const cache = new Map();
+    function loadModule(absPath) {
+      const id = pathToFileURL(absPath).href;
+      if (cache.has(id)) return cache.get(id);
+      const code = fs.readFileSync(absPath, 'utf8');
+      const mod = new vm.SourceTextModule(code, { identifier: id, context });
+      cache.set(id, mod);
+      return mod;
     }
-    for (const decl of code.matchAll(/export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)/g)) {
-      names.add(decl[1]);
+    async function linkFrom(entryRel) {
+      const rootPath = path.resolve(adminDir, entryRel);
+      const rootMod = loadModule(rootPath);
+      await rootMod.link(async (specifier, referencingModule) => {
+        if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
+          throw new Error('Unexpected bare specifier in admin-v2: ' + specifier);
+        }
+        const refDir = path.dirname(fileURLToPath(referencingModule.identifier));
+        const resolved = path.resolve(refDir, specifier);
+        if (!resolved.startsWith(adminDir)) {
+          throw new Error('Import escapes src/admin-v2/: ' + specifier);
+        }
+        return loadModule(resolved);
+      });
     }
-    exportsByFile.set(file, names);
+    for (const entry of entries) await linkFrom(entry);
+    console.log(JSON.stringify([...cache.keys()].map(u => path.basename(fileURLToPath(u))).sort()));
+  `;
+
+  const linkedOut = execFileSync(process.execPath, ['--experimental-vm-modules', '--input-type=module', '-e', linkerScript], {
+    env: { ...process.env, ADMIN_DIR: adminDir, ADMIN_ENTRIES: JSON.stringify(entrySources) },
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  const linkedFiles = JSON.parse(linkedOut.trim());
+  const diskJsFiles = fs.readdirSync(adminDir).filter(f => f.endsWith('.js')).sort();
+  assert.deepEqual(linkedFiles, diskJsFiles, 'every src/admin-v2/*.js file must be reachable and link cleanly from index.html');
+  for (const file of linkedFiles) {
     assert.ok(gatewayApp.includes(`["/admin/${file}", "${file}"]`), `src/gateway/app.mjs missing static route for ${file}`);
-  }
-  for (const file of jsFiles) {
-    const code = fs.readFileSync(new URL(file, adminDir), 'utf8');
-    for (const imp of code.matchAll(/import\s*\{([\s\S]*?)\}\s*from\s*['"]\.\/([^'"]+)['"]/g)) {
-      const targetFile = imp[2];
-      const targetExports = exportsByFile.get(targetFile);
-      assert.ok(targetExports, `${file} imports missing module ./${targetFile}`);
-      for (const spec of imp[1].split(',')) {
-        const imported = spec.trim().split(/\s+as\s+/)[0].trim();
-        if (!imported) continue;
-        assert.ok(targetExports.has(imported), `${file} imports "${imported}" from ./${targetFile}, which does not export it`);
-      }
-    }
   }
 });
 
