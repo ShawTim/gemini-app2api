@@ -37,7 +37,7 @@ import {
   parseOptOutBooleanEnv,
 } from '../../src/gateway/continuation-turn.mjs';
 import { createResponseDelivery } from '../../src/gateway/response-delivery.mjs';
-import { resolvePreProgressTimeoutMs } from '../../src/gateway/native-idle.mjs';
+import { createTurnDeadlineBudget } from '../../src/gateway/native-idle.mjs';
 import {
   automaticRecoveryKind,
   maxAutomaticRecoveryRetries,
@@ -554,19 +554,40 @@ export function createDirectOpenAiBridge({
         },
       });
 
-      const bridgeDeadlineAt = now() + requestTimeoutMs;
-      const runAttemptWithAccess = async (accessToken, { attempt = 0, recoveryCode = null, recoveryReason = null } = {}) => {
-        quotaController.assertAvailable(accountId, canonical.model);
-        const attemptTimeoutMs =
-          attempt === 0
-            ? requestTimeoutMs
-            : Math.max(1, Math.min(requestTimeoutMs, bridgeDeadlineAt - now()));
-        const preProgressTimeoutMs = resolvePreProgressTimeoutMs(attemptTimeoutMs, {
-          attempt,
-          allowRetry: true,
+      const initialAccountEpoch = cred.accountEpoch;
+      const deadlineBudget = createTurnDeadlineBudget(requestTimeoutMs, { now });
+      const revalidatePinnedCredential = async ({ forceRefresh = false } = {}) => {
+        const nextCred = await authManager.getValidCredential({
+          forceRefresh,
+          signal: controller.signal,
+          ...(initialAccountEpoch !== undefined ? { expectedAccountEpoch: initialAccountEpoch } : {}),
         });
+        if (!nextCred || typeof nextCred.access !== 'string' || !nextCred.access) {
+          throw Object.assign(new Error('Google Gemini session is signed out.'), {
+            code: 'OAUTH_LOGGED_OUT',
+            status: 401,
+          });
+        }
+        if (
+          (initialAccountEpoch !== undefined && nextCred.accountEpoch !== initialAccountEpoch) ||
+          accountIdForCred(nextCred) !== accountId
+        ) {
+          throw Object.assign(
+            new Error('Google Gemini account changed before retry; aborting to prevent cross-account replay.'),
+            { code: 'OAUTH_ACCOUNT_CHANGED', status: 401 },
+          );
+        }
+        cred = nextCred;
+        applyEffectiveModelForCred(canonical, requestedModel, cred);
+        currentAccessToken = cred.access;
+        currentModel = canonical.model;
+        return cred;
+      };
+
+      const runAttemptWithAccess = async ({ recoveryCode = null, recoveryReason = null } = {}) => {
+        quotaController.assertAvailable(accountId, canonical.model);
         const provider = new NativeDirectProvider(
-          { getValidAccessToken: async () => accessToken },
+          { getValidAccessToken: async () => currentAccessToken },
           {
             openTurn,
             ...(uploadImages ? { uploadImages } : {}),
@@ -574,13 +595,18 @@ export function createDirectOpenAiBridge({
             nativeToolRunner: runNativeToolTurn,
             blobCache: imageBlobCache,
             ...(typeof authManager.getClientInstanceId === 'function' ? { clientInstanceId: authManager.getClientInstanceId() } : {}),
-            timeoutMs: attemptTimeoutMs,
+            timeoutMs: requestTimeoutMs,
           },
         );
         return await continuationTurn.runAttempt({
           accountId,
           recoveryCode,
           recoveryReason,
+          onFallback: async () => {
+            await revalidatePinnedCredential({ forceRefresh: false });
+            quotaController.assertAvailable(accountId, canonical.model);
+            return { accountId, canSeed: true };
+          },
           onBeforeDispatch: ({ status: cacheStatus, bypassReason }) => {
             if (!res.headersSent) {
               if (cacheStatus) res.setHeader('X-Gemini-Prefix-Cache', cacheStatus);
@@ -592,6 +618,9 @@ export function createDirectOpenAiBridge({
             }
           },
           dispatch: async (wireOptions) => {
+            const { timeoutMs: attemptTimeoutMs, preProgressTimeoutMs } = deadlineBudget.nextDispatch({
+              allowRetry: true,
+            });
             const expectedConvId = wireOptions.continuation?.expectedConvId;
             const inFlightConvKey = expectedConvId ? `${accountId}:${expectedConvId}` : null;
             if (inFlightConvKey) activeTurnConvIds.add(inFlightConvKey);
@@ -630,8 +659,7 @@ export function createDirectOpenAiBridge({
       let nextRecoveryReason = null;
       for (;;) {
         try {
-          result = await runAttemptWithAccess(currentAccessToken, {
-            attempt: recoveryAttempts,
+          result = await runAttemptWithAccess({
             recoveryCode: nextRecoveryCode,
             recoveryReason: nextRecoveryReason,
           });
@@ -642,19 +670,13 @@ export function createDirectOpenAiBridge({
             if (AUTH_RETRY_CODES.has(err?.code) && !authRefreshed) {
               authRefreshed = true;
               delivery.discard();
-              cred = await authManager.getValidCredential({
-                forceRefresh: true,
-                signal: controller.signal,
-                ...(cred.accountEpoch !== undefined ? { expectedAccountEpoch: cred.accountEpoch } : {}),
-              });
-              applyEffectiveModelForCred(canonical, requestedModel, cred);
-              currentAccessToken = cred.access;
-              currentModel = canonical.model;
+              await revalidatePinnedCredential({ forceRefresh: true });
               continue;
             }
             const kind = automaticRecoveryKind(err, canonical.model, { allowAutoModel: true });
             const maxRetries = maxAutomaticRecoveryRetries(kind, effectiveMaxRecoveryRetries);
-            if (kind && kind !== 'quota' && recoveryAttempts < maxRetries && bridgeDeadlineAt - now() > 1_000) {
+            if (kind && kind !== 'quota' && recoveryAttempts < maxRetries && deadlineBudget.hasRetryHeadroom()) {
+              await revalidatePinnedCredential({ forceRefresh: false });
               recoveryAttempts++;
               nextRecoveryCode = err.code;
               nextRecoveryReason = err.toolProtocolReason ?? err.nativeEvidence?.toolProtocolReason ?? null;

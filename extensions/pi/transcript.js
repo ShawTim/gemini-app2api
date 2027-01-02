@@ -78,20 +78,14 @@ export function createToolCodec() {
 
   function allocateUniqueCallId(rawId) {
     const key = typeof rawId === 'string' && rawId.length > 0 ? rawId : `call_${++idSeq}`;
-    let normalized = key;
-    try {
-      normalized = normalizeToolCallId(key);
-    } catch {}
-    let candidate;
-    if (/^[A-Za-z0-9_-]{1,256}$/.test(normalized) && !usedEncodedIds.has(normalized)) {
-      candidate = normalized;
-    } else {
-      const sanitized = normalized.replace(/[^A-Za-z0-9_-]/g, '_') || 'call';
+    const normalized = normalizeToolCallId(key, 'messages.tool_call_id');
+    let candidate = normalized;
+    if (usedEncodedIds.has(candidate)) {
       const suffix = `_${++idSeq}`;
-      candidate = `${sanitized.slice(0, Math.max(1, 256 - suffix.length))}${suffix}`;
+      candidate = `${normalized.slice(0, Math.max(1, 256 - suffix.length))}${suffix}`;
       while (usedEncodedIds.has(candidate)) {
         const extraSuffix = `_${++idSeq}`;
-        candidate = `${sanitized.slice(0, Math.max(1, 256 - extraSuffix.length))}${extraSuffix}`;
+        candidate = `${normalized.slice(0, Math.max(1, 256 - extraSuffix.length))}${extraSuffix}`;
       }
     }
     usedEncodedIds.add(candidate);

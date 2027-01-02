@@ -814,14 +814,14 @@ export const ACCOUNT_APP_I18N = Object.freeze({
     'zh-CN': '确认关闭',
   }),
   historyConfirmOnDesc: Object.freeze({
-    en: 'Turns on Gemini History for this Google account so explicit models (Neon, Helium, Carbon) and YouTube summary work. Prompts and tool results may be saved in Gemini Activity (manage Model Training separately on Google Gemini Activity).',
-    'zh-HK': '為此 Google 帳號開啟 Gemini 記錄，使明確指定模型（Neon、Helium、Carbon）與 YouTube 摘要可正常運作。提示詞與工具結果可能會保存於 Gemini 活動記錄（模型訓練請另外前往 Google Gemini 活動關閉）。',
-    'zh-CN': '为此 Google 账号开启 Gemini 历史记录，使明确指定模型（Neon、Helium、Carbon）与 YouTube 摘要正常运行。提示词与工具结果可能保存在 Gemini 活动记录中（模型训练请另外前往 Google Gemini 活动关闭）。',
+    en: 'Turns on Gemini History for this Google account so explicit models (Neon, Helium, Carbon), Veo video, and YouTube summary work. Prompts and tool results may be saved in Gemini Activity (manage Model Training separately on Google Gemini Activity).',
+    'zh-HK': '為此 Google 帳號開啟 Gemini 記錄，使明確指定模型（Neon、Helium、Carbon）、Veo 影片與 YouTube 摘要可正常運作。提示詞與工具結果可能會保存於 Gemini 活動記錄（模型訓練請另外前往 Google Gemini 活動關閉）。',
+    'zh-CN': '为此 Google 账号开启 Gemini 历史记录，使明确指定模型（Neon、Helium、Carbon）、Veo 视频与 YouTube 摘要正常运行。提示词与工具结果可能保存在 Gemini 活动记录中（模型训练请另外前往 Google Gemini 活动关闭）。',
   }),
   historyConfirmOffDesc: Object.freeze({
-    en: 'Turns off Gemini History for this Google account. Google will force Auto model selection, so explicit models (Neon, Helium, Carbon) and YouTube summary will fail until turned back on.',
-    'zh-HK': '為此 Google 帳號關閉 Gemini 記錄。關閉後 Google 會強制使用 Auto 模型，明確指定模型（Neon、Helium、Carbon）與 YouTube 摘要將失敗，直到重新開啟。',
-    'zh-CN': '为此 Google 账号关闭 Gemini 历史记录。关闭后 Google 会强制使用 Auto 模型，明确指定模型（Neon、Helium、Carbon）与 YouTube 摘要将失败，直到重新开启。',
+    en: 'Turns off Gemini History for this Google account. Google will force Auto model selection, so explicit models (Neon, Helium, Carbon), Veo video, and YouTube summary will fail until turned back on.',
+    'zh-HK': '為此 Google 帳號關閉 Gemini 記錄。關閉後 Google 會強制使用 Auto 模型，明確指定模型（Neon、Helium、Carbon）、Veo 影片與 YouTube 摘要將失敗，直到重新開啟。',
+    'zh-CN': '为此 Google 账号关闭 Gemini 历史记录。关闭后 Google 会强制使用 Auto 模型，明确指定模型（Neon、Helium、Carbon）、Veo 视频与 YouTube 摘要将失败，直到重新开启。',
   }),
   watermarkRowLabel: Object.freeze({
     en: 'Media Watermark',

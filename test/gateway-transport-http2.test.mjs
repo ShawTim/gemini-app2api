@@ -299,7 +299,8 @@ test("keepalive PING is idle-gated: active inbound DATA suppresses periodic PING
   const { connect, getPings } = await pingServerFor(t, (stream) => {
     stream.resume();
     stream.respond({ ":status": 200, "content-type": "application/grpc" }, { waitForTrailers: true });
-    let chunks = 0;
+    let chunks = 1;
+    stream.write(frameGrpcMessage(m(1003, Buffer.from("Alive 1"))));
     const ticker = setInterval(() => {
       chunks++;
       stream.write(frameGrpcMessage(m(1003, Buffer.from("Alive " + chunks))));
@@ -311,7 +312,7 @@ test("keepalive PING is idle-gated: active inbound DATA suppresses periodic PING
     stream.on("close", () => clearInterval(ticker));
   });
 
-  const turn = openDirectTurn("synthetic-token", { messages: [{ role: "user", content: "hi" }], pingIntervalMs: 25, timeoutMs: 4000 }, { connect });
+  const turn = openDirectTurn("synthetic-token", { messages: [{ role: "user", content: "hi" }], pingIntervalMs: 45, timeoutMs: 4000 }, { connect });
   try {
     for await (const _event of turn.events) void _event;
   } finally {

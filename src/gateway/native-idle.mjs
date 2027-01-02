@@ -22,6 +22,49 @@ export function resolvePreProgressTimeoutMs(attemptTimeoutMs, { attempt = 0, all
   return Math.min(DEFAULT_PRE_PROGRESS_TIMEOUT_MS, Math.floor(attemptTimeoutMs / 2));
 }
 
+export function createTurnDeadlineBudget(totalTimeoutMs, { now = Date.now, minRetryHeadroomMs = 1_000 } = {}) {
+  const hasDeadline = Number.isFinite(totalTimeoutMs) && totalTimeoutMs > 0;
+  const deadlineAt = hasDeadline ? now() + totalTimeoutMs : null;
+  let dispatches = 0;
+  const deadlineError = () =>
+    Object.assign(new Error('Request deadline exceeded before retry'), {
+      code: 'NATIVE_TURN_TIMEOUT',
+      status: 504,
+      turnDeadlineExceeded: true,
+    });
+  return {
+    get dispatches() { return dispatches; },
+    deadlineAt,
+    hasRetryHeadroom() {
+      return deadlineAt === null || now() + minRetryHeadroomMs < deadlineAt;
+    },
+    authTimeoutMs(maxAuthMs = 30_000) {
+      if (deadlineAt === null) return maxAuthMs;
+      const remaining = deadlineAt - now();
+      if (dispatches > 0 && remaining <= 0) throw deadlineError();
+      return dispatches === 0 ? maxAuthMs : Math.max(1, Math.min(maxAuthMs, remaining));
+    },
+    nextDispatch({ allowRetry = true } = {}) {
+      const attempt = dispatches++;
+      if (deadlineAt === null) {
+        return {
+          attempt,
+          timeoutMs: totalTimeoutMs,
+          preProgressTimeoutMs: resolvePreProgressTimeoutMs(totalTimeoutMs, { attempt, allowRetry }),
+        };
+      }
+      const remaining = deadlineAt - now();
+      if (attempt > 0 && remaining <= 0) throw deadlineError();
+      const attemptTimeoutMs = attempt === 0 ? totalTimeoutMs : Math.min(totalTimeoutMs, remaining);
+      return {
+        attempt,
+        timeoutMs: attemptTimeoutMs,
+        preProgressTimeoutMs: resolvePreProgressTimeoutMs(attemptTimeoutMs, { attempt, allowRetry }),
+      };
+    },
+  };
+}
+
 export function createPreProgressWatchdog(timeoutMs, onTimeout) {
   const limitMs = Number.isInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : null;
   let hasProgress = false;

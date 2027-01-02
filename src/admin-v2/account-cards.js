@@ -181,7 +181,7 @@ function accountCardFooter(a) {
         'data-history-state': 'off',
         'data-action': 'row-history',
         'data-id': a.id,
-        disabled: Boolean(DEMO || S.actionBusy || h.pending || accountBusy()),
+        disabled: Boolean(S.actionBusy || h.pending || accountBusy()),
         title: L('Gemini History is OFF (restricted to Auto). Click to turn ON.', 'Gemini 記錄已關閉（僅限 Auto），點擊開啟。', 'Gemini 历史已关闭（仅限 Auto），点击开启。'),
       }));
     }
@@ -192,7 +192,7 @@ function accountCardFooter(a) {
         'data-memory-state': 'on',
         'data-action': 'row-memory',
         'data-id': a.id,
-        disabled: Boolean(DEMO || S.actionBusy || m.pending || accountBusy()),
+        disabled: Boolean(S.actionBusy || m.pending || accountBusy()),
         title: L('Gemini Memory is ON. Click to turn OFF.', 'Gemini 記憶已開啟，點擊關閉。', 'Gemini 记忆已开启，点击关闭。'),
       }));
     }

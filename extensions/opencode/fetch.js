@@ -12,7 +12,7 @@ import {
   continuationProviderOptions,
   createContinuationTurn,
 } from '../../src/gateway/continuation-turn.mjs';
-import { resolvePreProgressTimeoutMs } from '../../src/gateway/native-idle.mjs';
+import { createTurnDeadlineBudget } from '../../src/gateway/native-idle.mjs';
 import { measurePromptImagePayload } from '../../src/openai-usage.mjs';
 import {
   CANONICAL_PROMPT_CHARS,
@@ -207,7 +207,7 @@ export function createOpenCodeFetch({
     let activeCanonicalModel = null;
     let activeCanonicalAuto = null;
     let activeOwner = null;
-    const turnDeadlineAt = Number.isFinite(timeoutMs) && timeoutMs > 0 ? now() + timeoutMs : null;
+    const deadlineBudget = createTurnDeadlineBudget(timeoutMs, { now });
 
     const isCommitted = () => {
       const commitState = getOutputCommitState();
@@ -399,14 +399,6 @@ export function createOpenCodeFetch({
         const resolvedClientInstanceId =
           activeRt?.clientInstanceId ??
           (typeof getClientInstanceId === 'function' ? getClientInstanceId() : null);
-        const attemptTimeoutMs =
-          attempts === 0 || turnDeadlineAt === null
-            ? timeoutMs
-            : Math.max(1, Math.min(timeoutMs, turnDeadlineAt - now()));
-        const preProgressTimeoutMs = resolvePreProgressTimeoutMs(attemptTimeoutMs, {
-          attempt: attempts,
-          allowRetry: true,
-        });
         const provider = new NativeDirectProvider(
           { getValidAccessToken: async () => currentToken },
           {
@@ -416,7 +408,7 @@ export function createOpenCodeFetch({
             ...(resolvedClientInstanceId ? { clientInstanceId: resolvedClientInstanceId } : {}),
             modelAlias: payload.model,
             allowAutoModel: isAuto,
-            timeoutMs: attemptTimeoutMs,
+            timeoutMs,
           },
         );
 
@@ -453,6 +445,9 @@ export function createOpenCodeFetch({
                 return { accountId: nextOwner, canSeed: true };
               },
               dispatch: async (wireOptions) => {
+                const { timeoutMs: attemptTimeoutMs, preProgressTimeoutMs } = deadlineBudget.nextDispatch({
+                  allowRetry: true,
+                });
                 providerAttempts++;
                 onProviderAttempt?.(providerAttempts);
                 try {
@@ -480,6 +475,9 @@ export function createOpenCodeFetch({
               },
             });
           } else {
+            const { timeoutMs: attemptTimeoutMs, preProgressTimeoutMs } = deadlineBudget.nextDispatch({
+              allowRetry: true,
+            });
             providerAttempts++;
             onProviderAttempt?.(providerAttempts);
             try {
@@ -535,8 +533,7 @@ export function createOpenCodeFetch({
             }
             const kind = automaticRecoveryKind(err, payload.model, { allowAutoModel: isAuto });
             const maxRetries = maxAutomaticRecoveryRetries(kind, effectiveMaxRecoveryRetries);
-            const hasHeadroom = turnDeadlineAt === null || turnDeadlineAt - now() > 1_000;
-            if (kind && kind !== 'quota' && attempts < maxRetries && hasHeadroom) {
+            if (kind && kind !== 'quota' && attempts < maxRetries && deadlineBudget.hasRetryHeadroom()) {
               attempts++;
               recoveryCode = err.code;
               recoveryReason = err.toolProtocolReason ?? err.nativeEvidence?.toolProtocolReason ?? null;

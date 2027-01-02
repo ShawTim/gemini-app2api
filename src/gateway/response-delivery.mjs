@@ -10,6 +10,7 @@ import { canCompleteInterruptedOutput } from './output-recovery.mjs';
 import {
   formatUnsupportedNativeToolGuidance,
   isUnsupportedNativeToolCode,
+  normalizeNativeToolReportReason,
 } from './native-tool-guidance.mjs';
 const MAX = 8 * 1024 * 1024;
 // Hold the very first text fragment instead of flushing it immediately. An
@@ -30,6 +31,10 @@ export function classifyInterruptEnding({ route, wirePhase, publishedBytes, call
   const code = safeCode(error);
   const isTerminalNoOutput = error?.terminalNoOutput === true;
   const isUnsupportedNativeTool = isUnsupportedNativeToolCode(code);
+  const normalizedReportReason =
+    code === 'UNSUPPORTED_NATIVE_TOOL_REPORT'
+      ? normalizeNativeToolReportReason(error?.nativeToolReportReason)
+      : null;
   const directBridgeHardQuota = errorSurface === 'direct_bridge' && code === 'NATIVE_QUOTA_EXHAUSTED';
   const keepaliveUncommitted = wirePhase === 'comments_only' && publishedBytes === 0 && !partialCalls.length;
   const keepaliveZeroOutput = keepaliveUncommitted && !partialContent?.length;
@@ -42,13 +47,14 @@ export function classifyInterruptEnding({ route, wirePhase, publishedBytes, call
       : isUnsupportedNativeTool
         ? `${code}: ${formatUnsupportedNativeToolGuidance(errorSurface, {
             nativeToolTurn: error?.nativeToolTurn === true,
-            reportReason: code === 'UNSUPPORTED_NATIVE_TOOL_REPORT' ? error?.nativeToolReportReason : null,
+            reportReason: normalizedReportReason,
           })}`
         : directBridgeHardQuota && typeof error?.publicMessage === 'string' && error.publicMessage
           ? error.publicMessage
           : code === 'SERVER_SHUTDOWN'
             ? 'SERVER_SHUTDOWN: gateway is restarting; retry the request'
             : code,
+    ...(normalizedReportReason ? { native_tool_report_reason: normalizedReportReason } : {}),
     ...(isTerminalNoOutput || isUnsupportedNativeTool || (keepaliveZeroOutput && !retryableAfterKeepalive)
       ? { terminal: true, retryable: false, client_action: 'stop_turn' }
       : keepaliveUncommitted && retryableAfterKeepalive
@@ -502,6 +508,7 @@ export function createResponseDelivery(res, { route = 'chat', stream = false, in
         code: 'server_error',
         message: detail.message,
         gateway_code: detail.code,
+        ...(detail.native_tool_report_reason ? { native_tool_report_reason: detail.native_tool_report_reason } : {}),
         ...(detail.upstream_code ? { upstream_code: detail.upstream_code, upstream_status: detail.upstream_status } : {}),
         ...(detail.terminal
           ? { terminal: true, retryable: false, client_action: 'stop_turn' }

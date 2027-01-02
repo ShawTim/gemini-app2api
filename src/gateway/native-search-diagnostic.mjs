@@ -436,6 +436,15 @@ export async function runNativeSearchDiagnostic({
       ...(errorStatus !== null ? { errorStatus } : {}),
       ...(evidence ? { nativeEvidence: evidence } : {}),
       ...(nativeToolReportReason ? { nativeToolReportReason } : {}),
+      ...(!foreignToolSticky && typeof error?.hadGenerationProgress === "boolean"
+        ? { hadGenerationProgress: error.hadGenerationProgress }
+        : {}),
+      ...(!foreignToolSticky && error?.requestDeadlineExceeded === true
+        ? { requestDeadlineExceeded: true }
+        : {}),
+      ...(!foreignToolSticky && error?.turnDeadlineExceeded === true
+        ? { turnDeadlineExceeded: true }
+        : {}),
     });
   } finally {
     if (isYoutubeMode) {
@@ -492,6 +501,10 @@ export async function runNativeToolTurn({ provider, accountId, body, onDelta, co
     throw protocolError("NATIVE_SEARCH_MEDIA_UNSUPPORTED", 400);
   }
   const effectiveTimeoutMs = Math.min(timeoutMs, 180000);
+  const effectivePreProgressTimeoutMs =
+    Number.isInteger(context.preProgressTimeoutMs) && context.preProgressTimeoutMs > 0
+      ? Math.min(context.preProgressTimeoutMs, effectiveTimeoutMs)
+      : null;
   const report = await runNativeSearchDiagnostic({
     getAccessToken: () => provider.authManager.getValidAccessToken(accountId),
     openTurn: provider.openTurn,
@@ -509,6 +522,9 @@ export async function runNativeToolTurn({ provider, accountId, body, onDelta, co
     executeTurn: ({ openTurn: wrappedOpenTurn, timeoutMs: turnTimeoutMs, signal, timing }) =>
       provider[EXECUTE_NATIVE_TURN](accountId, body, () => {}, {
         timeoutMs: turnTimeoutMs,
+        ...(effectivePreProgressTimeoutMs !== null
+          ? { preProgressTimeoutMs: Math.min(effectivePreProgressTimeoutMs, turnTimeoutMs) }
+          : {}),
         signal,
         nativeSearchMaxPromptBytes: effectiveMaxPromptBytes,
         ...(timing ? { timing } : {}),
@@ -547,6 +563,11 @@ export async function runNativeToolTurn({ provider, accountId, body, onDelta, co
       }
     }
     if (report.nativeEvidence) error.nativeEvidence = report.nativeEvidence;
+    if (typeof report.hadGenerationProgress === "boolean") {
+      error.hadGenerationProgress = report.hadGenerationProgress;
+    }
+    if (report.requestDeadlineExceeded === true) error.requestDeadlineExceeded = true;
+    if (report.turnDeadlineExceeded === true) error.turnDeadlineExceeded = true;
     throw attachYoutubeCleanupEvidence(error);
   }
   if (report.otherToolStatusCount) {
