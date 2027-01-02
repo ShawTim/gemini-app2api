@@ -201,15 +201,20 @@ test('openCcSwitchKeyDialog guards async reveal races by D.generation, uses lazy
   const buttonsB = findNodes(dialog, n => n.tagName === 'BUTTON' && n.getAttribute('data-ccswitch-target'));
   const anchorsWithHref = findNodes(dialog, n => n.tagName === 'A' && n.getAttribute('href'));
   assert.equal(buttonsB.length, 7);
-  assert.equal(anchorsWithHref.length, 0, 'no secret-bearing href should exist in DOM before click');
+  assert.equal(anchorsWithHref.length, 1, 'only the non-secret CC Switch download link may have an href before click');
+  assert.equal(anchorsWithHref[0].getAttribute('href'), 'https://github.com/farion1231/cc-switch/releases/latest');
 
-  // Clicking Claude Code lazily builds URL with Free-only model=gemini-auto and Key B secret
+  // Clicking Claude Code lazily builds URL with Free-only model=gemini-auto and Key B secret, and shows fallback toast
   buttonsB[0].click();
   assert.equal(launched.length, 1);
   const launchedClaude = new URL(launched[0]);
   assert.equal(launchedClaude.searchParams.get('apiKey'), 'test-key-secret-B');
   assert.equal(launchedClaude.searchParams.get('model'), 'gemini-auto');
   assert.equal(launchedClaude.searchParams.get('haikuModel'), 'gemini-auto');
+  const dialogToasts = findNodes(dialog, n => n.id === 'dialog-toast' || n.getAttribute?.('id') === 'dialog-toast');
+  const dialogToastText = dialogToasts.map(n => n.textContent || '').join('\n');
+  assert.match(dialogToastText || live.nodesById.get('toast')?.textContent || '', /Opening CC Switch/);
+  assert.ok(findNodes(dialog, n => n.getAttribute?.('data-ccswitch-install-hint') === '1').length === 1);
 
   // Closing B disables buttons and scrubs closure secret; clicking a retained button reference does nothing
   live.closeDialog();

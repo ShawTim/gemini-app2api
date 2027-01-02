@@ -32,6 +32,31 @@ const CCSWITCH_PROVIDER_TARGETS = Object.freeze([
 ]);
 
 const CCSWITCH_DEFAULT_MCP_APPS = 'claude,codex,agy,opencode';
+const CCSWITCH_DOWNLOAD_URL = 'https://github.com/farion1231/cc-switch/releases/latest';
+
+function ccSwitchInstallHint() {
+  return el(
+    'p',
+    { class: 'help', 'data-ccswitch-install-hint': '1' },
+    L('Requires the CC Switch desktop app (', '需要安裝 CC Switch 桌面應用（', '需要安装 CC Switch 桌面应用（'),
+    el(
+      'a',
+      { href: CCSWITCH_DOWNLOAD_URL, target: '_blank', rel: 'noopener noreferrer' },
+      L('Get CC Switch ↗', '下載 CC Switch ↗', '下载 CC Switch ↗'),
+    ),
+    L('). If you do not use CC Switch, copy the config or API key directly instead.', '）。如未使用 CC Switch，可直接複製配置或 API 金鑰。', '）。如未使用 CC Switch，可直接复制配置或 API 密钥。'),
+  );
+}
+
+function ccSwitchLaunchToast() {
+  toast(
+    L(
+      'Opening CC Switch… If nothing happens, install CC Switch or copy your API key manually.',
+      '正在喚起 CC Switch… 如無反應，請先安裝 CC Switch 或改為手動複製金鑰。',
+      '正在唤起 CC Switch… 如无反应，请先安装 CC Switch 或改为手动复制密钥。',
+    ),
+  );
+}
 
 function utf8Bytes(input) {
   const str = String(input ?? '');
@@ -261,11 +286,13 @@ function launchCcSwitchUrl(url) {
   if (!url || !url.startsWith('ccswitch://v1/import?')) return false;
   if (typeof hooks.launchCcSwitchUrl === 'function') {
     hooks.launchCcSwitchUrl(url);
+    ccSwitchLaunchToast();
     return true;
   }
   const anchor = el('a', { href: url });
   if (typeof anchor.click === 'function') anchor.click();
   anchor.removeAttribute('href');
+  ccSwitchLaunchToast();
   return true;
 }
 
@@ -277,6 +304,7 @@ function ccSwitchDirectMcpButton(attrs = {}) {
       href,
       class: 'button compact',
       'data-ccswitch-mcp': 'standalone',
+      onclick: () => ccSwitchLaunchToast(),
       title: L(
         'Installs standalone npx -y mcp-gemini-app (uses your MCP profile connection mode; for Gateway /mcp + API key, use API Keys → CC Switch).',
         '安裝獨立 npx -y mcp-gemini-app（沿用你的 MCP profile 連線模式；如需匯入閘道 /mcp 與 API 金鑰，請到「API 金鑰 → CC Switch」）。',
@@ -342,6 +370,7 @@ function ccSwitchKeyImportBox(secret, { origin = gatewayOrigin(''), keyId = '', 
         `点击按钮时才即时生成链接（不会预先写入页面链接），将此端点、API 密钥与 ${modelSummary} 默认模型传送至本机 CC Switch 确认窗口。如 CC Switch 已存在相同 MCP 服务器 ID，请先在 CC Switch 中编辑或移除旧项目。`,
       ),
     ),
+    ccSwitchInstallHint(),
   );
 
   const scrub = () => {
@@ -365,6 +394,7 @@ async function openCcSwitchKeyDialog(k, fetchKeySecret) {
         { class: 'form-stack' },
         notice(L('Run a live local gateway to import real provider API keys into CC Switch.', '請於本機啟動真實閘道以將有效 API 金鑰匯入 CC Switch。', '请在本机启动真实网关以将有效 API 密钥导入 CC Switch。'), 'amber'),
         el('div', { class: 'row' }, ccSwitchDirectMcpButton({ id: 'ccswitch-demo-direct-mcp' })),
+        ccSwitchInstallHint(),
       ),
       null,
     );
@@ -471,6 +501,7 @@ async function openCcSwitchPickerDialog(fetchKeySecret) {
         'div',
         { class: 'form-stack' },
         el('div', { class: 'row' }, btn([icon('plus'), L('Create API key', '建立 API 金鑰', '创建 API 密钥')], () => hooks.createKey(), { id: 'ccswitch-create-key', class: 'primary' }), ccSwitchDirectMcpButton({ id: 'ccswitch-empty-standalone-mcp' })),
+        ccSwitchInstallHint(),
       ),
       null,
     );
@@ -502,6 +533,7 @@ async function openCcSwitchPickerDialog(fetchKeySecret) {
         ),
       ),
       el('div', { class: 'row' }, ccSwitchDirectMcpButton({ id: 'ccswitch-picker-standalone-mcp' })),
+      ccSwitchInstallHint(),
     ),
     null,
   );
