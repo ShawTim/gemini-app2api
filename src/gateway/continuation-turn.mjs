@@ -51,6 +51,8 @@ export function continuationProviderOptions(wireOptions = {}) {
   } else if (wireOptions.wireMessages) {
     opts.wireMessages = wireOptions.wireMessages;
   }
+  if (wireOptions.recoveryCode) opts.recoveryCode = wireOptions.recoveryCode;
+  if (wireOptions.recoveryReason) opts.recoveryReason = wireOptions.recoveryReason;
   return opts;
 }
 
@@ -288,6 +290,8 @@ export function createContinuationTurn({
         captureContinuation: shouldCaptureSeed,
         isDelta: false,
         isFallback: false,
+        ...(recoveryCode ? { recoveryCode } : {}),
+        ...(recoveryReason ? { recoveryReason } : {}),
       });
     },
 

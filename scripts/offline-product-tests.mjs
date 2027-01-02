@@ -151,5 +151,6 @@ export const productTests = Object.freeze([
   'test/native-tool-guidance.test.mjs',
   'test/quota-saving-controls.test.mjs',
   'test/gateway-reliability-fixes.test.mjs',
+  'test/cross-package-parity-and-demo.test.mjs',
   'test/probe-scripts.test.mjs',
 ]);

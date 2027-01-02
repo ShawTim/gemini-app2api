@@ -18,9 +18,9 @@ import {
 } from '../src/gateway/structured-output.mjs';
 import {
   normalizeChatRequest,
-  normalizeResponsesRequest,
   buildCanonicalPrompt,
 } from '../src/openai-contract.mjs';
+import { normalizeResponsesRequest } from '../src/openai-responses-contract.mjs';
 import { automaticRecoveryKind, toolRecoveryInstruction } from '../src/gateway/automatic-recovery.mjs';
 
 const user = { role: 'user', content: 'Return structured data.' };

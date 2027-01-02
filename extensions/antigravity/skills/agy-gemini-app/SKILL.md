@@ -13,12 +13,12 @@ Use this skill when the user wants to:
 
 - **Open Settings / Account / Quota UI**: Call `gemini_account` with `{}` (or `gemini_quota` when signed in).
   - In **Antigravity App / IDE**, this renders the **Gemini App** Settings panel (also accessible from the side pane `+` menu and left sidebar) with:
-    - **Account**: one-click **Sign in with Google**, live signed-in email & tier badge, one-click **Accept Gemini Terms**, headless/SSH redirect URL paste, and **Sign Out**.
+    - **Account**: one-click **Sign in with Google**, live signed-in email & tier badge, one-click **Accept Gemini Terms**, confirmed **Gemini History** / **Memory** / **Media Watermark** (`field 185` visible logo) controls, headless/SSH redirect URL paste, and **Sign Out**.
     - **Tool Routing**: five live ON/OFF switches persisted per profile (`--profile antigravity` in `~/.gemini-app2api-mcp/settings.json`):
-      - **Image Generation (Nano Banana)** (default ON)
-      - **Music Generation (Lyria)** (default ON)
-      - **Video Generation (Veo)** (default ON; AI Plus / Pro / Ultra; temporary chat)
-      - **Google Search** (default ON)
+      - **Image Generation (Nano Banana)** (default ON; temporary chat)
+      - **Music Generation (Lyria)** (default ON; temporary chat)
+      - **Video Generation (Veo)** (default ON; AI Plus / Pro / Ultra; non-temporary chat requiring Gemini History ON, with automatic best-effort `DeleteConversation` cleanup)
+      - **Google Search** (default ON; temporary chat)
       - **YouTube Summary** (default OFF; opt-in non-temporary chat with best-effort cleanup due to third-party video prompt-injection risk)
     - **Worker Subagent**: default model selector (`Auto (by plan)` or any eligible model for the active plan) used by `gemini-app-worker` / `ask_gemini` when `model` is omitted.
     - **Usage & Models**: live rolling quota bars and collapsible available models list.
@@ -43,5 +43,5 @@ For general tasks, if a tool is not available or returns `[FEATURE_DISABLED]`, t
 ## 3. Tier & Feature Boundaries
 
 - **Subscription tiers**: Free accounts route to `gemini-auto` (no thinking control; legacy `gemini-helium-low` aliases here); confirmed Google AI Plus accounts default omitted `model` to `gemini-helium`; Pro / Ultra accounts unlock `gemini-neon` and eligible `gemini-carbon`.
-- **Attachments**: Supports PNG, JPEG, WebP, GIF, and native PDF (`application/pdf`) documents (up to 16 combined images + PDFs per `ask_gemini` call, up to 10 reference images for `gemini_generate_image`, up to 5 reference images + 1 reference video for `gemini_generate_video`, `20 MiB` each).
+- **Attachments**: `ask_gemini` accepts unified `files` (alongside `images` and `documents`) supporting PNG, JPEG, WebP, GIF, native PDF (`application/pdf`), Office Open XML (`.docx`, `.xlsx`, `.pptx`), UTF-8 text/code/config files, audio (`mp3`, `wav`, `m4a`, `aac`, `ogg`, `flac`, `webm`), and video (`mp4`, `webm`, `mov`, `mpeg`) — up to 16 combined attachments per `ask_gemini` call, up to 10 reference images for `gemini_generate_image`, and up to 5 reference images + 1 reference video for `gemini_generate_video` (`20 MiB` each).
 - **Unofficial interoperability tool**: Not affiliated with or endorsed by Google. For multi-account pooling and failover, use the self-hosted `gemini-app2api` gateway's `/mcp` endpoint instead.

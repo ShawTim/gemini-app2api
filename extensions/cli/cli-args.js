@@ -172,6 +172,8 @@ Examples:
   gemini-app image "Minimalist mountain wallpaper" -a 16:9 -o wallpaper.jpg
   gemini-app image "Change background to sunset" -r photo.jpg -o sunset.jpg
   gemini-app music "Upbeat lo-fi synthwave instrumental with Rhodes chords" -o track.mp3 --cover cover.jpg
+
+Docs & GitHub ★: https://github.com/ShawTim/gemini-app2api
 `;
 }
 

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import OpenAI from 'openai';
-import { NativeDirectProvider, normalizeChatRequest, normalizeResponsesRequest, writeChatResponse, writeResponsesResponse } from '../src/native-provider.mjs';
+import { NativeDirectProvider, normalizeChatRequest } from '../src/native-provider.mjs';
+import { normalizeResponsesRequest } from '../src/openai-responses-contract.mjs';
+import { writeChatResponse, writeResponsesResponse } from '../src/openai-response-writers.mjs';
 import { errorPayload } from '../src/gateway/app.mjs';
 import { PROMPT_MAX_BYTES, CANONICAL_PROMPT_CHARS, CANONICAL_IMAGE_COUNT, buildCanonicalPrompt } from '../src/openai-contract.mjs';
 import { estimateUsage } from '../src/openai-usage.mjs';

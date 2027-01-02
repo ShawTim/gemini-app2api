@@ -1,7 +1,8 @@
 // OpenAI-format delivery: text is forwarded while generation is in progress.
 // A downstream 200 is not a claim that an interrupted response completed.
 import crypto from 'node:crypto';
-import { writeChatResponse, writeResponsesResponse, toChatAnnotations } from '../openai-contract.mjs';
+import { toChatAnnotations } from '../openai-contract.mjs';
+import { writeChatResponse, writeResponsesResponse } from '../openai-response-writers.mjs';
 import { protocolError as fault } from '../tool-protocol.mjs';
 import { responsesCallFields, RESPONSE_TOOL_IDENTITIES } from '../responses-tool-namespaces.mjs';
 import { toResponsesUsage, estimateUsage as estimateTokenUsage } from '../openai-usage.mjs';

@@ -183,7 +183,7 @@ function hasSignedInAccountOrActivity() {
   return hasSignedIn || hasActivity;
 }
 function shouldShowStarPrompt() {
-  return !DEMO && !S.starPromptDismissed && Boolean(S.overview) && hasSignedInAccountOrActivity();
+  return (!DEMO || STATIC_DEMO) && !S.starPromptDismissed && Boolean(S.overview) && hasSignedInAccountOrActivity();
 }
 function dismissStarPrompt() {
   if (S.starPromptDismissed) return;

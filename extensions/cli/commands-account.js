@@ -10,7 +10,7 @@ export const HISTORY_CHECK_HINT_TIMEOUT_MS = 3_000;
 
 // Printed on stderr only when this account explicitly has Gemini History OFF (never stdout/JSON/model text).
 export const GEMINI_CLI_HISTORY_OFF_WARNING =
-  'Warning: Gemini Apps Activity (History) is OFF for this account. Google forces Auto model selection when History is off, so explicit models (gemini-neon, gemini-helium, gemini-carbon) and youtube summary will fail until turned on at https://myactivity.google.com/product/gemini (gemini-auto, search, image, music and video still work).';
+  'Warning: Gemini Apps Activity (History) is OFF for this account. Google forces Auto model selection when History is off, so explicit models (gemini-neon, gemini-helium, gemini-carbon), Veo video, and youtube summary will fail until turned on at https://myactivity.google.com/product/gemini (gemini-auto, search, image, and music still work).';
 
 // Safe, code-only failure text: upstream details are never surfaced from these account RPCs.
 export function historyErrorCode(error, fallback) {
@@ -183,7 +183,7 @@ export async function handleHistory({ parsed, auth, stdout, signal, historyFetch
       JSON.stringify({ ok: true, history: geminiHistoryLabel(enabled).toLowerCase(), enabled }, null, 2) + '\n',
     );
   } else if (enabled === false) {
-    stdout.write(`Gemini History: OFF (explicit models and YouTube require History ON; manage at https://myactivity.google.com/product/gemini)\n`);
+    stdout.write(`Gemini History: OFF (explicit models, Veo video, and YouTube require History ON; manage at https://myactivity.google.com/product/gemini)\n`);
   } else {
     stdout.write(`Gemini History: ${geminiHistoryLabel(enabled)}\n`);
   }

@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http2 from 'node:http2';
-import { normalizeResponsesRequest, buildCanonicalPrompt } from '../src/openai-contract.mjs';
+import { buildCanonicalPrompt } from '../src/openai-contract.mjs';
+import { normalizeResponsesRequest } from '../src/openai-responses-contract.mjs';
 import { measurePromptImagePayload } from '../src/openai-usage.mjs';
 import { MAX_IMAGES } from '../src/image-input.mjs';
 import { buildConsumerToolInitial } from '../native-wire/consumer-tool-codec.mjs';

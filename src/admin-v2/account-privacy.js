@@ -180,7 +180,7 @@ function accountPrivacyView(a) {
     : check?.unconfirmed ? L('History change could not be verified — check again before relying on it.', '對話記錄變更未能確認，請重新查詢核實。', '历史记录变更未能确认，请重新查询核实。')
     : check?.failed ? L('Could not check this setting.', '暫時無法取得設定。', '暂时无法获取设置。')
     : check?.checkedAt && enabled == null ? L('Google did not report this setting.', 'Google 沒有提供這項設定的狀態。', 'Google 未提供这项设置的状态。')
-    : enabled === false ? L('Gemini History is off. Google forces Auto model selection for this account, so explicit models (Neon, Helium, Carbon) and YouTube summary will fail until turned on.', '此帳戶的 Gemini 對話記錄已關閉。Google 會強制改用 Auto 模型，明確指定模型（Neon、Helium、Carbon）與 YouTube 摘要將失敗，需先開啟記錄。', '此账户的 Gemini 对话历史记录已关闭。Google 会强制使用 Auto 模型，明确指定模型（Neon、Helium、Carbon）与 YouTube 摘要将失败，需先开启记录。')
+    : enabled === false ? L('Gemini History is off. Google forces Auto model selection for this account, so explicit models (Neon, Helium, Carbon), Veo video, and YouTube summary will fail until turned on.', '此帳戶的 Gemini 對話記錄已關閉。Google 會強制改用 Auto 模型，明確指定模型（Neon、Helium、Carbon）、Veo 影片與 YouTube 摘要將失敗，需先開啟記錄。', '此账户的 Gemini 对话历史记录已关闭。Google 会强制使用 Auto 模型，明确指定模型（Neon、Helium、Carbon）、Veo 视频与 YouTube 摘要将失败，需先开启记录。')
     : L('Explicit models (Neon, Helium, Carbon), Veo video, and YouTube require Gemini History on and run as normal Gemini chats (Veo and YouTube run best-effort cleanup) — use a dedicated Google account. Auto, Search, Image, and Music use temporary chat. Model Training (Chat content & Audio/Live) is not exposed over mobile OAuth — manage it directly on Google Gemini Activity.', '明確指定模型（Neon、Helium、Carbon）、Veo 影片與 YouTube 需開啟 Gemini 對話記錄並以一般對話執行（Veo 與 YouTube 會自動嘗試清理），建議使用專用 Google 帳戶；Auto、搜尋、圖片與音樂使用臨時對話。模型訓練（文字與語音／Live）未經 mobile OAuth 開放，請直接到 Google Gemini 活動關閉。', '明确指定模型（Neon、Helium、Carbon）、Veo 视频与 YouTube 需开启 Gemini 对话历史记录并以普通对话运行（Veo 与 YouTube 会自动尝试清理），建议使用专用 Google 账户；Auto、搜索、图片与音乐使用临时对话。模型训练（文字与语音／Live）未通过 mobile OAuth 开放，请直接前往 Google Gemini 活动关闭。');
 
   const mCheck = memoryChecks.get(a.id);
@@ -218,20 +218,20 @@ function accountPrivacyView(a) {
     el('section', { class: 'account-subscription', 'data-history': a.id },
       el('div', { class: 'subscription-summary' }, el('strong', {}, L('Gemini chat history', 'Gemini 對話記錄', 'Gemini 对话历史记录')), badge(label, badgeTone, false, { 'data-history-status': '' }),
         btn(L('Check history setting', '查看記錄設定', '查看历史记录设置'), () => requestHistory(a.id), { class: 'compact quiet', 'data-action': 'check-history', 'data-id': a.id, disabled: Boolean(blocked || check?.pending || accountBusy()) }),
-        !blocked && typeof enabled === 'boolean' && btn(enabled ? L('Turn off History', '關閉記錄', '关闭记录') : L('Turn on History', '開啟記錄', '开启记录'), () => confirmHistoryChange(a, !enabled), { class: enabled ? 'compact quiet' : 'compact primary', 'data-action': 'toggle-history', 'data-id': a.id, disabled: Boolean(check?.pending || accountBusy() || DEMO) })),
+        !blocked && typeof enabled === 'boolean' && btn(enabled ? L('Turn off History', '關閉記錄', '关闭记录') : L('Turn on History', '開啟記錄', '开启记录'), () => confirmHistoryChange(a, !enabled), { class: enabled ? 'compact quiet' : 'compact primary', 'data-action': 'toggle-history', 'data-id': a.id, disabled: Boolean(check?.pending || accountBusy()) })),
       el('div', { class: 'subscription-meta help', role: 'status' }, blocked || hint,
         el('a', { href: 'https://myactivity.google.com/product/gemini', target: '_blank', rel: 'noopener noreferrer' }, L('Manage History & Model Training on Google', '到 Google 管理記錄與模型訓練', '前往 Google 管理历史与模型训练')),
         !blocked && check?.checkedAt && el('time', { datetime: check.checkedAt }, L('Last checked ', '上次查詢：', '上次查询：') + date(check.checkedAt)))),
     el('section', { class: 'account-subscription', 'data-memory': a.id },
       el('div', { class: 'subscription-summary' }, el('strong', {}, L('Gemini Memory (Personal Intelligence)', 'Gemini 記憶（個人化智能）', 'Gemini 记忆（个性化智能）')), badge(mLabel, mTone, false, { 'data-memory-status': '' }),
         btn(L('Check memory', '查看記憶設定', '查看记忆设置'), () => requestMemory(a.id), { class: 'compact quiet', 'data-action': 'check-memory', 'data-id': a.id, disabled: Boolean(blocked || mCheck?.pending || accountBusy()) }),
-        !blocked && typeof mEnabled === 'boolean' && btn(mEnabled ? L('Turn off Memory', '關閉記憶', '关闭记忆') : L('Turn on Memory', '開啟記憶', '开启记忆'), () => confirmMemoryChange(a, !mEnabled), { class: mEnabled ? 'compact primary' : 'compact quiet', 'data-action': 'toggle-memory', 'data-id': a.id, disabled: Boolean(mCheck?.pending || accountBusy() || DEMO) })),
+        !blocked && typeof mEnabled === 'boolean' && btn(mEnabled ? L('Turn off Memory', '關閉記憶', '关闭记忆') : L('Turn on Memory', '開啟記憶', '开启记忆'), () => confirmMemoryChange(a, !mEnabled), { class: mEnabled ? 'compact primary' : 'compact quiet', 'data-action': 'toggle-memory', 'data-id': a.id, disabled: Boolean(mCheck?.pending || accountBusy()) })),
       el('div', { class: 'subscription-meta help', role: 'status' }, blocked || mHint,
         !blocked && mCheck?.checkedAt && el('time', { datetime: mCheck.checkedAt }, L('Last checked ', '上次查詢：', '上次查询：') + date(mCheck.checkedAt)))),
     el('section', { class: 'account-subscription', 'data-watermark': a.id },
       el('div', { class: 'subscription-summary' }, el('strong', {}, L('Media Watermark (visible logo)', '媒體浮水印（可見標誌）', '媒体水印（可见标志）')), badge(wLabel, wTone, false, { 'data-watermark-status': '' }),
         btn(L('Check watermark', '查看浮水印設定', '查看水印设置'), () => requestWatermark(a.id), { class: 'compact quiet', 'data-action': 'check-watermark', 'data-id': a.id, disabled: Boolean(blocked || wCheck?.pending || accountBusy()) }),
-        wCanToggle && btn(wEnabled === false ? L('Turn on Watermark', '開啟浮水印', '开启水印') : L('Turn off Watermark', '關閉浮水印', '关闭水印'), () => confirmWatermarkChange(a, wEnabled === false), { class: wEnabled === true ? 'compact primary' : 'compact quiet', 'data-action': 'toggle-watermark', 'data-id': a.id, disabled: Boolean(wCheck?.pending || accountBusy() || DEMO) })),
+        wCanToggle && btn(wEnabled === false ? L('Turn on Watermark', '開啟浮水印', '开启水印') : L('Turn off Watermark', '關閉浮水印', '关闭水印'), () => confirmWatermarkChange(a, wEnabled === false), { class: wEnabled === true ? 'compact primary' : 'compact quiet', 'data-action': 'toggle-watermark', 'data-id': a.id, disabled: Boolean(wCheck?.pending || accountBusy()) })),
       el('div', { class: 'subscription-meta help', role: 'status' }, blocked || wHint,
         el('a', { href: 'https://gemini.google.com/', target: '_blank', rel: 'noopener noreferrer' }, L('Manage on Gemini', '到 Gemini 設定', '前往 Gemini 设置')),
         !blocked && wCheck?.checkedAt && el('time', { datetime: wCheck.checkedAt }, L('Last checked ', '上次查詢：', '上次查询：') + date(wCheck.checkedAt)))));
@@ -240,7 +240,7 @@ function accountPrivacyView(a) {
 function confirmHistoryChange(a, enabled) {
   const title = enabled ? L('Turn on Gemini History?', '開啟 Gemini 對話記錄？', '开启 Gemini 对话历史记录？') : L('Turn off Gemini History?', '關閉 Gemini 對話記錄？', '关闭 Gemini 对话历史记录？');
   const description = enabled
-    ? L('Required for explicit models (Neon, Helium, Carbon) and YouTube summary. Google will save non-temporary Gemini chats in this Google account’s History (you can configure auto-delete expiry in Google Gemini Activity). Verified by reading back.', '開啟後明確指定模型（Neon、Helium、Carbon）與 YouTube 摘要將恢復可用；Google 會於此帳戶的 Gemini 歷史紀錄中保存非臨時對話（您可到 Google Gemini 活動設定自動刪除期限）。變更後會讀回驗證。', '开启后明确指定模型（Neon、Helium、Carbon）与 YouTube 摘要将恢复可用；Google 会在此账户的 Gemini 历史记录中保存非临时对话（您可前往 Google Gemini 活动设置自动删除期限）。变更后会读回验证。')
+    ? L('Required for explicit models (Neon, Helium, Carbon), Veo video, and YouTube summary. Google will save non-temporary Gemini chats in this Google account’s History (you can configure auto-delete expiry in Google Gemini Activity). Verified by reading back.', '開啟後明確指定模型（Neon、Helium、Carbon）、Veo 影片與 YouTube 摘要將恢復可用；Google 會於此帳戶的 Gemini 歷史紀錄中保存非臨時對話（您可到 Google Gemini 活動設定自動刪除期限）。變更後會讀回驗證。', '开启后明确指定模型（Neon、Helium、Carbon）、Veo 视频与 YouTube 摘要将恢复可用；Google 会在此账户的 Gemini 历史记录中保存非临时对话（您可前往 Google Gemini 活动设置自动删除期限）。变更后会读回验证。')
     : L('Warning: turning Gemini History off makes Google force Auto model selection, so explicit models (Neon, Helium, Carbon), Veo video, and YouTube summary will fail on this account until turned back on. Auto, Search, Image, and Music still work. Verified by reading back.', '警告：關閉 Gemini 對話記錄後，Google 會強制改用 Auto 模型，此帳戶的明確指定模型（Neon、Helium、Carbon）、Veo 影片與 YouTube 摘要將無法使用（Auto、搜尋、生圖與音樂仍可正常運作）。變更後會讀回驗證。', '警告：关闭 Gemini 对话历史记录后，Google 会强制使用 Auto 模型，此账户的明确指定模型（Neon、Helium、Carbon）、Veo 视频与 YouTube 摘要将无法使用（Auto、搜索、生图与音乐仍可正常工作）。变更后会读回验证。');
   confirmDialog(title, description, accountDisplayName(a) + ' · ' + a.id, async () => { await requestHistory(a.id, enabled); }, enabled ? L('Turn on History', '開啟記錄', '开启记录') : L('Turn off History', '關閉記錄', '关闭记录'), true);
 }
@@ -329,9 +329,9 @@ function memoryPanel() {
       el('p', { class: 'help' }, L('Explicit models require History on, so leaving Memory (enable_personal_context_gemini) on lets API prompts and code pollute all other conversations on the Google account. Turning Memory off does not delete existing chats or break explicit models.', '明確指定模型必須開啟對話記錄，若同時開啟「記憶（enable_personal_context_gemini）」，API 與程式碼對話會滲入帳戶記憶並污染所有其他對話。關閉記憶不會刪除舊對話，也不影響明確模型運作。', '明确指定模型必须开启历史记录，若同时开启「记忆（enable_personal_context_gemini）」，API 与代码对话会渗入账号记忆并污染所有其他对话。关闭记忆不会删除旧对话，也不影响明确模型运行。')),
       el('p', { class: 'privacy-progress', role: 'status', id: 'memory-progress' }, summary)),
     el('div', { class: 'privacy-actions' },
-      btn(L('Check status', '檢查狀態', '检查状态'), () => scanAccountStatus('manual'), { id: 'refresh-account-status-panel', class: 'quiet', disabled: DEMO || accountBusy() || !total }),
-      wm.turnOffTargets.length > 0 && btn(L('Lock Watermark off', '鎖定關閉浮水印', '锁定关闭水印') + ' (' + wm.turnOffTargets.length + ')', () => confirmWatermarkBatch(wm), { id: 'disable-all-watermark', class: 'quiet', disabled: DEMO || accountBusy(), title: wmBreakdown }),
-      btn(L('Turn off Memory for all', '一鍵關閉全部記憶', '一键关闭全部记忆') + ' (' + on.length + ')', () => confirmMemoryBatch(on), { id: 'disable-all-memory', class: 'primary', disabled: DEMO || accountBusy() || !on.length })));
+      btn(L('Check status', '檢查狀態', '检查状态'), () => scanAccountStatus('manual'), { id: 'refresh-account-status-panel', class: 'quiet', disabled: accountBusy() || !total }),
+      wm.turnOffTargets.length > 0 && btn(L('Lock Watermark off', '鎖定關閉浮水印', '锁定关闭水印') + ' (' + wm.turnOffTargets.length + ')', () => confirmWatermarkBatch(wm), { id: 'disable-all-watermark', class: 'quiet', disabled: accountBusy(), title: wmBreakdown }),
+      btn(L('Turn off Memory for all', '一鍵關閉全部記憶', '一键关闭全部记忆') + ' (' + on.length + ')', () => confirmMemoryBatch(on), { id: 'disable-all-memory', class: 'primary', disabled: accountBusy() || !on.length })));
 }
 
 function confirmWatermarkBatch(wm) {
@@ -351,7 +351,7 @@ function confirmWatermarkBatch(wm) {
 }
 
 async function runWatermarkBatchOff(ids) {
-  if (DEMO || accountBusy() || !ids.length) return;
+  if (accountBusy() || !ids.length) return;
   const epoch = S.epoch;
   const job = { busy: true, done: 0, ok: 0, failed: 0, total: ids.length, summary: '' };
   watermarkBatch = job; memoryBatch = null; paintStatus();
@@ -366,7 +366,7 @@ async function runWatermarkBatchOff(ids) {
     job.summary = job.failed
       ? L(`Turned off Watermark for ${job.ok}/${job.total} accounts (${job.failed} failed — retry individually).`, `已關閉 ${job.ok}/${job.total} 個帳戶的浮水印（${job.failed} 個失敗，請個別重試）。`, `已关闭 ${job.ok}/${job.total} 个账号的水印（${job.failed} 个失败，请单独重试）。`)
       : L(`Verified Watermark OFF for ${job.ok}/${job.total} accounts.`, `已確認關閉 ${job.ok}/${job.total} 個帳戶的浮水印。`, `已确认关闭 ${job.ok}/${job.total} 个账号的水印。`);
-    if (S.epoch === epoch && S.authenticated) toast(job.summary);
+    if (S.epoch === epoch && S.authenticated) toast(DEMO ? `${t('demo')} · ${job.summary}` : job.summary);
   } finally {
     job.busy = false;
     if (S.epoch === epoch && S.authenticated) paintStatus();
@@ -388,7 +388,7 @@ function confirmMemoryBatch(targets) {
 }
 
 async function runMemoryBatchOff(ids) {
-  if (DEMO || accountBusy() || !ids.length) return;
+  if (accountBusy() || !ids.length) return;
   const epoch = S.epoch;
   const job = { busy: true, done: 0, ok: 0, failed: 0, total: ids.length, summary: '' };
   memoryBatch = job; watermarkBatch = null; paintStatus();
@@ -403,7 +403,7 @@ async function runMemoryBatchOff(ids) {
     job.summary = job.failed
       ? L(`Turned off Memory for ${job.ok}/${job.total} accounts (${job.failed} failed — retry individually).`, `已關閉 ${job.ok}/${job.total} 個帳戶的記憶（${job.failed} 個失敗，請個別重試）。`, `已关闭 ${job.ok}/${job.total} 个账号的记忆（${job.failed} 个失败，请单独重试）。`)
       : L(`Verified Memory OFF for ${job.ok}/${job.total} accounts.`, `已確認關閉 ${job.ok}/${job.total} 個帳戶的記憶。`, `已确认关闭 ${job.ok}/${job.total} 个账号的记忆。`);
-    if (S.epoch === epoch && S.authenticated) toast(job.summary);
+    if (S.epoch === epoch && S.authenticated) toast(DEMO ? `${t('demo')} · ${job.summary}` : job.summary);
   } finally {
     job.busy = false;
     if (S.epoch === epoch && S.authenticated) paintStatus();
@@ -425,7 +425,7 @@ function confirmHistoryBatchOn(targets) {
 }
 
 async function runHistoryBatchOn(ids) {
-  if (DEMO || accountBusy() || !ids.length) return;
+  if (accountBusy() || !ids.length) return;
   const epoch = S.epoch;
   const job = { busy: true, done: 0, ok: 0, failed: 0, total: ids.length, summary: '' };
   historyBatch = job; paintStatus();
@@ -440,7 +440,7 @@ async function runHistoryBatchOn(ids) {
     job.summary = job.failed
       ? L(`Turned on History for ${job.ok}/${job.total} accounts (${job.failed} failed — retry individually).`, `已開啟 ${job.ok}/${job.total} 個帳戶的對話記錄（${job.failed} 個失敗，請個別重試）。`, `已开启 ${job.ok}/${job.total} 个账号的历史记录（${job.failed} 个失败，请单独重试）。`)
       : L(`Verified History ON for ${job.ok}/${job.total} accounts.`, `已確認開啟 ${job.ok}/${job.total} 個帳戶的對話記錄。`, `已确认开启 ${job.ok}/${job.total} 个账号的历史记录。`);
-    if (S.epoch === epoch && S.authenticated) toast(job.summary);
+    if (S.epoch === epoch && S.authenticated) toast(DEMO ? `${t('demo')} · ${job.summary}` : job.summary);
   } finally {
     job.busy = false;
     if (S.epoch === epoch && S.authenticated) paintStatus();
@@ -463,8 +463,8 @@ function historyPulse() {
       el('span', { class: 'pulse-sub' }, L('accounts with history on', '個帳戶已開啟記錄', '个账户已开启记录'))),
     el('div', { class: 'row' },
       el('div', { class: 'pulse-sub', id: 'history-progress', role: 'status' }, sub),
-      off > 0 && btn(L('Turn on all', '一鍵全開', '一键全开') + ' (' + off + ')', () => confirmHistoryBatchOn(offList), { id: 'enable-all-history', class: 'compact primary', disabled: DEMO || accountBusy() }),
-      btn(L('Refresh', '更新', '刷新'), () => scanAccountStatus('manual'), { id: 'refresh-account-status', class: 'compact quiet', disabled: DEMO || accountBusy() || !total })));
+      off > 0 && btn(L('Turn on all', '一鍵全開', '一键全开') + ' (' + off + ')', () => confirmHistoryBatchOn(offList), { id: 'enable-all-history', class: 'compact primary', disabled: accountBusy() }),
+      btn(L('Refresh', '更新', '刷新'), () => scanAccountStatus('manual'), { id: 'refresh-account-status', class: 'compact quiet', disabled: accountBusy() || !total })));
 }
 
 function accountStatusStrip(a) {
@@ -507,7 +507,6 @@ function paintStatus(id) {
 }
 
 async function requestPreference({ kind, checks, id, enabled, batch = false, onToast, onClearBatch }) {
-  if (DEMO) { if (!batch) toast(L('Synthetic preview only. No Google request sent.', '僅為合成預覽，沒有發送 Google 請求。', '仅为合成预览，没有发送 Google 请求。')); return false; }
   if (!S.authenticated || (!batch && accountBusy())) return false;
   const previous = checks.get(id);
   if (previous?.pending) return false;
@@ -523,7 +522,10 @@ async function requestPreference({ kind, checks, id, enabled, batch = false, onT
     if (write && result?.enabled !== enabled) throw { code: 'INVALID_RESPONSE' };
     check.enabled = result.enabled;
     check.checkedAt = result.checkedAt;
-    if (write && !batch && S.epoch === epoch) toast(onToast(enabled));
+    if (write && !batch && S.epoch === epoch) {
+      const msg = onToast(enabled);
+      toast(DEMO ? `${t('demo')} · ${msg}` : msg);
+    }
     return true;
   } catch (error) {
     check.throttled = !write && Boolean(error?.code?.endsWith('_CHECK_THROTTLED'));
@@ -569,7 +571,7 @@ async function eachAccount(ids, work) {
 }
 
 async function scanAccountStatus(trigger) {
-  if (DEMO || accountBusy() || S.route !== 'accounts' || !S.authenticated || document.hidden) return;
+  if ((DEMO && trigger !== 'manual') || accountBusy() || S.route !== 'accounts' || !S.authenticated || document.hidden) return;
   const manual = trigger === 'manual';
   const due = (S.accounts || []).filter(a => canManageStatus(a) && !historyChecks.get(a.id)?.pending && !memoryChecks.get(a.id)?.pending && !watermarkChecks.get(a.id)?.pending &&
     (manual || Date.now() - (statusChecked.get(a.id) ?? -Infinity) >= 300000));
@@ -680,7 +682,6 @@ function accountSubscriptionView(a) {
 }
 async function refreshAccountSubscription(account) {
   if (subscriptionPending.has(account.id)) return;
-  if (DEMO) { toast(L('Synthetic preview only. No Google request sent.', '僅為合成預覽，沒有發送 Google 請求。')); return; }
   const epoch = S.epoch, returnFocus = document.activeElement?.dataset.action === 'refresh-subscription', inDrawer = Boolean($('account-drawer')?.contains(document.activeElement));
   subscriptionRefreshErrors.delete(account.id); subscriptionPending.add(account.id); hooks.render();
   try { await api(`/accounts/${encodeURIComponent(account.id)}/subscription`, { method: 'POST', data: {} }); if (S.epoch === epoch) await hooks.refresh(); }
@@ -717,7 +718,7 @@ function syncDemoPrivacy(accounts = []) {
     if (!canManageStatus(a)) continue;
     if (typeof a.demoHistory === 'boolean') historyChecks.set(a.id, { enabled: a.demoHistory, checkedAt });
     if (typeof a.demoMemory === 'boolean') memoryChecks.set(a.id, { enabled: a.demoMemory, checkedAt });
-    if (typeof a.demoWatermark === 'boolean') watermarkChecks.set(a.id, { enabled: a.demoWatermark, checkedAt });
+    if (typeof a.demoWatermark === 'boolean' || a.demoWatermark === null) watermarkChecks.set(a.id, { enabled: a.demoWatermark, checkedAt });
   }
 }
 

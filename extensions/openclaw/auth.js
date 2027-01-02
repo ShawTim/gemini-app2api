@@ -155,6 +155,7 @@ export function createOpenClawAuthHandlers({
         const notes = [
           `Signed in to Google Gemini (${tierLabel}${email ? ` · ${email}` : ''}).`,
           GEMINI_HISTORY_PRIVACY_NOTICE,
+          'Docs & GitHub ★: https://github.com/ShawTim/gemini-app2api',
           subscriptionTier === 'free'
             ? `Free tier detected: configured ${FREE_TIER_MODELS[0]} (available: ${FREE_TIER_MODELS.join(', ')}).`
             : isNeonExcludedTier(subscriptionTier)

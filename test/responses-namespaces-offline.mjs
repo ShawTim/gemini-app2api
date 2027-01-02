@@ -1,7 +1,9 @@
 // NEW dedicated offline probe. Run directly; no legacy suite, hooks, network or credentials.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { normalizeResponsesRequest, normalizeChatRequest, buildCanonicalPrompt, writeResponsesResponse } from '../src/openai-contract.mjs';
+import { normalizeChatRequest, buildCanonicalPrompt } from '../src/openai-contract.mjs';
+import { normalizeResponsesRequest } from '../src/openai-responses-contract.mjs';
+import { writeResponsesResponse } from '../src/openai-response-writers.mjs';
 import { RESPONSE_TOOL_IDENTITIES as ID } from '../src/responses-tool-namespaces.mjs';
 import { compileToolPolicy, createToolCallSplitter, validateToolCompletion } from '../src/tool-protocol.mjs';
 import { createResponseDelivery } from '../src/gateway/response-delivery.mjs';

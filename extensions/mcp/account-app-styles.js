@@ -163,6 +163,20 @@ export const ACCOUNT_APP_CSS = `  :root {
     color: var(--fg);
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
   }
+  .gh-btn {
+    padding: 3px 9px;
+    min-height: 28px;
+    font-size: 11.5px;
+    gap: 5px;
+    border-color: var(--border);
+    background: var(--bg-subtle);
+    color: var(--fg);
+  }
+  .gh-star {
+    color: var(--warn-fg);
+    font-size: 12px;
+    line-height: 1;
+  }
   .brand {
     display: flex;
     align-items: center;

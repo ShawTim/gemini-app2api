@@ -1,7 +1,8 @@
 // Synthetic media/GIF/PDF and loopback HTTP only. No Google, App, user files or credentials.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeChatRequest, normalizeResponsesRequest, buildCanonicalPrompt, CANONICAL_IMAGE_COUNT } from '../src/openai-contract.mjs';
+import { normalizeChatRequest, buildCanonicalPrompt, CANONICAL_IMAGE_COUNT } from '../src/openai-contract.mjs';
+import { normalizeResponsesRequest } from '../src/openai-responses-contract.mjs';
 import { decodeImageDataUrl, decodeImageBytes, decodeMediaBytes, MAX_IMAGE_BYTES, MAX_GIF_BLOCKS, MAX_GIF_SUBBLOCKS } from '../src/image-input.mjs';
 import { buildConsumerToolInitial } from '../native-wire/consumer-tool-codec.mjs';
 import { buildClientGenerate, NATIVE_ATTACHMENT_EXTENSIONS } from '../native-wire/robin-current.mjs';

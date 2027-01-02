@@ -10,7 +10,7 @@ import path from 'node:path';
 
 const dockerfile = fs.readFileSync(path.join(root, 'Dockerfile'), 'utf8');
 const dockerignore = fs.readFileSync(path.join(root, '.dockerignore'), 'utf8');
-const required = ['src/prompt-tool-schema.mjs', 'src/image-input.mjs', 'src/image-url.mjs', 'src/openai-usage.mjs', 'src/responses-tool-namespaces.mjs'];
+const required = ['src/prompt-tool-schema.mjs', 'src/image-input.mjs', 'src/image-url.mjs', 'src/openai-usage.mjs', 'src/openai-responses-contract.mjs', 'src/responses-tool-namespaces.mjs'];
 const scratchBase = () => process.env.PI_SCRATCH_DIR || os.tmpdir();
 
 test('Docker runtime copies all local imports and required assets through its default-deny context', () => {

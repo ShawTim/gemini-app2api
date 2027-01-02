@@ -3,7 +3,21 @@ import assert from 'node:assert/strict';
 import { getEventListeners } from 'node:events';
 import zlib from 'node:zlib';
 import { NativeDirectProvider, NATIVE_MODELS, normalizeChatRequest } from '../../src/native-provider.mjs';
+import { writeChatResponse } from '../../src/openai-response-writers.mjs';
+import { safeFailure } from '../../src/gateway/native-frame.mjs';
 import { lengthDelimited as m, varintField as v } from '../protobuf.mjs';
+
+async function runBufferedChat(provider, accountId, payload, res) {
+  try {
+    const body = normalizeChatRequest(payload);
+    const result = await provider.runTurn(accountId, body, () => {});
+    writeChatResponse(res, result, { stream: body.stream, includeUsage: body.stream_options?.include_usage ?? false });
+  } catch (error) {
+    const safe = safeFailure(error);
+    res.writeHead(safe.status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: { code: safe.code, type: safe.type, message: safe.message } }));
+  }
+}
 
 const tools = [{ type: 'function', function: { name: 'exec_command', parameters: { type: 'object', properties: { cmd: { type: 'string' } }, required: ['cmd'], additionalProperties: false } } }];
 const request = (extra = {}) => ({ messages: [{ role: 'user', content: 'fixture prompt' }], ...extra });
@@ -178,7 +192,7 @@ test('tool requests are schema-verified, public ids only, and no execution is cl
   assert.equal(result.calls[0].function.arguments, '{"cmd":"ls"}');
   assert.equal(result.content, ''); assert.equal(result.continued, false);
   const res = response();
-  await p.executeChatCompletion('a', request({ tools }), res);
+  await runBufferedChat(p, 'a', request({ tools }), res);
   const body = JSON.parse(res.text());
   assert.equal(body.choices[0].finish_reason, 'tool_calls'); assert.equal(body.choices[0].message.content, null);
 });
@@ -221,12 +235,12 @@ test('SSE does not start or release calls/text before the successful end is veri
     yield event(frame(fence)); assert.equal(res.status, null); assert.deepEqual(res.chunks, []); assert.deepEqual(deltas, []);
     yield end();
   } }, cancel() {} }) });
-  await p.executeChatCompletion('a', request({ stream: true, tools }), res);
+  await runBufferedChat(p, 'a', request({ stream: true, tools }), res);
   assert.equal(res.status, 200); assert.equal(res.headers['Content-Type'], 'text/event-stream');
   assert.ok(res.text().endsWith('data: [DONE]\n\n'));
   assert.equal(res.text().includes('```'), false);
   const failed = response();
-  await fixture([event(frame(fence)), end(7)]).p.executeChatCompletion('a', request({ stream: true, tools }), failed);
+  await runBufferedChat(fixture([event(frame(fence)), end(7)]).p, 'a', request({ stream: true, tools }), failed);
   assert.equal(failed.status, 502); assert.equal(failed.headers['Content-Type'], 'application/json');
   assert.equal(failed.text().includes('tool_calls'), false); assert.equal(failed.text().includes('cmd'), false);
 });

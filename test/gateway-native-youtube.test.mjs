@@ -12,9 +12,9 @@ import {
   normalizePublicYouTubeUrl,
   hasPublicYouTubeUrl,
   normalizeChatRequest,
-  normalizeResponsesRequest,
   buildCanonicalPrompt,
 } from "../src/openai-contract.mjs";
+import { normalizeResponsesRequest } from "../src/openai-responses-contract.mjs";
 import { deleteNativeConversation, DELETE_CONVERSATION_RPC } from "../src/gateway/native-conversation-cleanup.mjs";
 import { StateStore, parseNativeYoutubeEnv } from "../src/gateway/state.mjs";
 import { Accounts } from "../src/gateway/accounts.mjs";

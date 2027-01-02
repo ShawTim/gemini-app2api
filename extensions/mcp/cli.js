@@ -50,6 +50,8 @@ Optional environment variables:
   GEMINI_MCP_AUTH_PATH       Explicit path to auth.json
   GEMINI_MCP_NATIVE_YOUTUBE  Opt-in (1) to expose gemini_youtube (default: 0 / off)
   HTTPS_PROXY / HTTP_PROXY / NO_PROXY
+
+Docs & GitHub ★: https://github.com/ShawTim/gemini-app2api
 `;
 
 // Human-facing reminder printed once after sign-in. Always stderr so machine-readable
@@ -61,6 +63,7 @@ export const LOGIN_CHAT_PRIVACY_NOTICE = [
   '私隱提醒：明確指定模型（Neon / Helium / Carbon）、Veo 影片與 YouTube 摘要需開啟 Gemini 記錄並以普通對話執行（Veo 與 YouTube 會自動嘗試清理）；建議使用專用 Google 帳戶。Auto、搜尋、圖片與音樂使用暫時對話。',
   '隐私提醒：明确指定模型（Neon / Helium / Carbon）、Veo 视频与 YouTube 摘要需开启 Gemini 历史记录并以普通对话运行（Veo 与 YouTube 会自动尝试清理）；建议使用专用 Google 账号。Auto、搜索、图片与音乐使用临时对话。',
   'Manage Gemini Activity: https://myactivity.google.com/product/gemini (turning History off causes Google to force Auto model selection)',
+  'Docs & GitHub ★: https://github.com/ShawTim/gemini-app2api',
   '',
 ].join('\n');
 

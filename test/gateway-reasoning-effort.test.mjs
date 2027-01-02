@@ -4,9 +4,9 @@ import OpenAI from "openai";
 import {
   REASONING_EFFORT_LEVELS,
   normalizeChatRequest,
-  normalizeResponsesRequest,
   buildCanonicalPrompt,
 } from "../src/openai-contract.mjs";
+import { normalizeResponsesRequest } from "../src/openai-responses-contract.mjs";
 import {
   fixture,
   tools,

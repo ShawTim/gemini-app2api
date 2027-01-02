@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { openDirectTurn as defaultOpenDirectTurn } from '../../src/gateway/native-transport.mjs';
+import { resolvePreProgressTimeoutMs } from '../../src/gateway/native-idle.mjs';
 import { createImageBlobCache } from '../../src/gateway/image-upload.mjs';
 import { NativeDirectProvider as DefaultNativeDirectProvider } from '../../src/native-provider.mjs';
 import {
@@ -109,6 +110,7 @@ export function createGeminiStreamHandler({
   getPrefixCache,
   defaultReasoningEffort = undefined,
   maxRecoveryRetries = undefined,
+  timeoutMs = 600_000,
   continuationCache: providedContinuationCache = null,
   autoDeleteConversations,
   deleteConversation,
@@ -332,8 +334,18 @@ export function createGeminiStreamHandler({
         let cleanTurnResult = null;
         let salvaged = false;
         const identityPin = createIdentityPin();
+        const effectiveTimeoutMs = Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : 600_000;
+        const turnDeadlineAt = Date.now() + effectiveTimeoutMs;
 
         while (true) {
+          const attemptTimeoutMs =
+            attempts === 0
+              ? effectiveTimeoutMs
+              : Math.max(1, Math.min(effectiveTimeoutMs, turnDeadlineAt - Date.now()));
+          const preProgressTimeoutMs = resolvePreProgressTimeoutMs(attemptTimeoutMs, {
+            attempt: attempts,
+            allowRetry: true,
+          });
           try {
             const onDelta = async (event) => {
               try {
@@ -463,6 +475,8 @@ export function createGeminiStreamHandler({
                         canonical,
                         onDelta,
                         {
+                          timeoutMs: attemptTimeoutMs,
+                          ...(preProgressTimeoutMs !== null ? { preProgressTimeoutMs } : {}),
                           preNormalized: true,
                           incrementalOutput: true,
                           includeThoughts,
@@ -500,6 +514,8 @@ export function createGeminiStreamHandler({
               );
               try {
                 turnResult = await provider.runTurn(snapshot.accountId || 'pi-session', body, onDelta, {
+                  timeoutMs: attemptTimeoutMs,
+                  ...(preProgressTimeoutMs !== null ? { preProgressTimeoutMs } : {}),
                   incrementalOutput: true,
                   includeThoughts,
                   deferToolCalls: true,
@@ -551,7 +567,7 @@ export function createGeminiStreamHandler({
             ) {
               const kind = automaticRecoveryKind(turnError, model.id, { allowAutoModel: true });
               const maxRetries = maxAutomaticRecoveryRetries(kind, effectiveMaxRecoveryRetries);
-              if (ALLOWED_RECOVERY_KINDS.has(kind) && attempts < maxRetries) {
+              if (ALLOWED_RECOVERY_KINDS.has(kind) && attempts < maxRetries && turnDeadlineAt - Date.now() > 1_000) {
                 attempts++;
                 recoveryCode = turnError.code;
                 recoveryReason = turnError.toolProtocolReason ?? turnError.nativeEvidence?.toolProtocolReason ?? null;

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { toResponsesUsage } from '../src/openai-usage.mjs';
-import { writeChatResponse, writeResponsesResponse } from '../src/openai-contract.mjs';
+import { writeChatResponse, writeResponsesResponse } from '../src/openai-response-writers.mjs';
 import { createResponseDelivery } from '../src/gateway/response-delivery.mjs';
 import { RESPONSE_TOOL_IDENTITIES as ID } from '../src/responses-tool-namespaces.mjs';
 class Sink extends EventEmitter {

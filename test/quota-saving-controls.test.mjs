@@ -6,10 +6,10 @@ import path from 'node:path';
 import {
   DEFAULT_THINKING_LEVEL,
   normalizeChatRequest,
-  normalizeResponsesRequest,
   resolveDefaultThinkingLevel,
   resolveDefaultThinkingLevelEnv,
 } from '../src/openai-contract.mjs';
+import { normalizeResponsesRequest } from '../src/openai-responses-contract.mjs';
 import { StateStore, validateSettings } from '../src/gateway/state.mjs';
 import { createGateway } from '../src/gateway/app.mjs';
 import { fixture } from './gateway-fixture.mjs';

@@ -102,6 +102,7 @@ export function safeNativeEvidence(value) {
   // Session-level GOAWAY vs stream-level reset provenance plus keepalive timing.
   const http2GoawayCode = bounded(value.http2GoawayCode, 0, 0xffffffff);
   const pingSentCount = bounded(value.pingSentCount, 0, 1_000_000);
+  const pingAckCount = bounded(value.pingAckCount, 0, 1_000_000);
   const lastApplicationDataAgoMs = bounded(value.lastApplicationDataAgoMs, 0, 86_400_000);
   const transportElapsedMs = bounded(value.transportElapsedMs, 0, 86_400_000);
   const fallback = bounded(value.fallback, 0, 1);
@@ -155,6 +156,7 @@ export function safeNativeEvidence(value) {
     ...(value.http2GoawayReason && KNOWN_GOAWAY_REASONS.has(value.http2GoawayReason) ? { http2GoawayReason: value.http2GoawayReason } : {}),
     ...(['session', 'stream', 'connection'].includes(value.http2FailureScope) ? { http2FailureScope: value.http2FailureScope } : {}),
     ...(pingSentCount !== null ? { pingSentCount } : {}),
+    ...(pingAckCount !== null ? { pingAckCount } : {}),
     ...(lastApplicationDataAgoMs !== null ? { lastApplicationDataAgoMs } : {}),
     ...(transportElapsedMs !== null ? { transportElapsedMs } : {}),
     ...(typeof value.connectionEndObserved === 'boolean' ? { connectionEndObserved: value.connectionEndObserved } : {}),

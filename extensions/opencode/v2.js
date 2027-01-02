@@ -195,8 +195,8 @@ export function createGeminiAppOpenCodeV2Plugin(deps = {}) {
               return {
                 url: authUrl,
                 instructions: acceptTerms
-                  ? `Complete Google sign-in in your browser, or paste the full localhost redirect URL (containing code=...) if running remotely. Completing sign-in also accepts native Gemini Terms of Service on your behalf (set GEMINI_OPENCODE_ACCEPT_TERMS=0 to opt out).\n\n${GEMINI_HISTORY_PRIVACY_NOTICE}`
-                  : `Complete Google sign-in in your browser, or paste the full localhost redirect URL (containing code=...) if running remotely. Native Gemini Terms of Service acceptance is disabled (GEMINI_OPENCODE_ACCEPT_TERMS=0).\n\n${GEMINI_HISTORY_PRIVACY_NOTICE}`,
+                  ? `Complete Google sign-in in your browser, or paste the full localhost redirect URL (containing code=...) if running remotely. Completing sign-in also accepts native Gemini Terms of Service on your behalf (set GEMINI_OPENCODE_ACCEPT_TERMS=0 to opt out).\n\n${GEMINI_HISTORY_PRIVACY_NOTICE}\n\nDocs & GitHub ★: https://github.com/ShawTim/gemini-app2api`
+                  : `Complete Google sign-in in your browser, or paste the full localhost redirect URL (containing code=...) if running remotely. Native Gemini Terms of Service acceptance is disabled (GEMINI_OPENCODE_ACCEPT_TERMS=0).\n\n${GEMINI_HISTORY_PRIVACY_NOTICE}\n\nDocs & GitHub ★: https://github.com/ShawTim/gemini-app2api`,
                 mode: 'auto',
                 callback,
                 async submit(redirect) {

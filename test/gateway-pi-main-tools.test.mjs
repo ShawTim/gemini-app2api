@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { piMainTools } from './gateway-pi-main-tools-fixture.mjs';
-import { normalizeChatRequest, normalizeResponsesRequest } from '../src/openai-contract.mjs';
+import { normalizeChatRequest } from '../src/openai-contract.mjs';
+import { normalizeResponsesRequest } from '../src/openai-responses-contract.mjs';
 import { compileToolPolicy, validateToolCall } from '../src/tool-protocol.mjs';
 import { fixture } from './gateway-fixture.mjs';
 const user = { role: 'user', content: 'Update the test checklist.' };

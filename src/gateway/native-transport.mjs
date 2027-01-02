@@ -279,6 +279,7 @@ export function openDirectTurn(
     // application liveness or the idle gate would starve the next PING.
     lastApplicationInboundAt = transportStartedAt,
     pingSentCount = 0,
+    pingAckCount = 0,
     goawayCode = null,
     goawayReason = null,
     goawayUnprocessed = false,
@@ -552,6 +553,7 @@ export function openDirectTurn(
                   fail("NATIVE_CONNECTION_FAILED");
                   return;
                 }
+                pingAckCount++;
                 lastInboundAt = Date.now();
               });
             } catch {
@@ -709,6 +711,7 @@ export function openDirectTurn(
         ...(connectionEnd ? { connectionEndObserved: true } : {}),
         ...(streamCloseCode !== null ? { streamCloseCode } : {}),
         pingSentCount,
+        pingAckCount,
         lastApplicationDataAgoMs: Math.max(0, now - lastApplicationInboundAt),
         transportElapsedMs: Math.max(0, now - transportStartedAt),
         ended,

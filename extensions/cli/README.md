@@ -7,15 +7,15 @@
 [![npm](https://img.shields.io/npm/v/gemini-app-cli?logo=npm&label=gemini-app-cli)](https://www.npmjs.com/package/gemini-app-cli)
 [![GitHub Stars](https://img.shields.io/github/stars/ShawTim/gemini-app2api?style=social)](https://github.com/ShawTim/gemini-app2api)
 
-> Part of **[gemini-app2api](https://github.com/ShawTim/gemini-app2api)** — need multi-account pooling, automatic failover, an OpenAI-compatible Gateway, or MCP/coding-agent plugins? Star & see the [main repository](https://github.com/ShawTim/gemini-app2api).
+> Part of **[gemini-app2api](https://github.com/ShawTim/gemini-app2api)** — need multi-account pooling, automatic failover, an OpenAI-compatible Gateway, or MCP/coding-agent plugins? Star & see the [main repository](https://github.com/ShawTim/gemini-app2api) and [Live Demo](https://shawt.im/gemini-app2api/).
 
-Zero-dependency **non-interactive Unix CLI & read-only analysis harness** for Google Gemini over native HTTP/2 — no MCP server process, no interactive REPL, no shell execution, no file mutation, and zero external npm dependencies.
+Zero-dependency **non-interactive Unix CLI & read-only analysis harness** for Google Gemini over official Google OAuth 2.0 + native `node:http2` — no MCP server process, no interactive REPL, no shell execution, no file mutation, zero external npm dependencies, and **never** Playwright/Chrome cookie scraping.
 
 Use your Google Gemini subscription (**AI Pro**, **AI Ultra**, or **Free**) directly from your terminal, shell pipelines, CI scripts, or bash-enabled coding agents (**Claude Code**, **Pi**, **OpenClaw**, **OpenCode**, **Codex**) for:
 - **reasoning & streaming** (`gemini-neon`, `gemini-carbon` (eligible Google AI Pro / Ultra accounts), `gemini-helium` — 256k; `gemini-auto` (legacy `gemini-helium-low` and `gemini-flash-lite` alias here) — 128k)
 - **Validated JSON Schema Structured Outputs** (`--schema <file|json>`)
 - **Opt-in sandboxed read-only workspace harness** (`--tools readonly` / `--tools read,grep,find,ls`) for autonomous multi-turn codebase inspection and reviews
-- **File & multimodal image attachments** (`-f`/`--file`, `-i`/`--image`)
+- **File, document & multimodal attachments** (`-f`/`--file` for UTF-8 text/code, PDF, Office `.docx`/`.xlsx`/`.pptx`, image, audio, and video; `-i`/`--image`; `--pdf`/`--document`)
 - **Google Search grounding with verified citations** (`search`), **Nano Banana image generation & editing** (`image`), **Lyria 3.5 music generation** (`music`), **Veo MP4/GIF video & image-to-video generation** (`video`), and **live quota checks** (`quota`)
 
 ## Install

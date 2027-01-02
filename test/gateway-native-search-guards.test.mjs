@@ -12,13 +12,13 @@ import {
 import { buildConsumerToolInitial } from "../native-wire/consumer-tool-codec.mjs";
 import {
   normalizeChatRequest,
-  normalizeResponsesRequest,
   buildCanonicalPrompt,
   PROMPT_MAX_BYTES,
   DEFAULT_NATIVE_SEARCH_PROMPT_MAX_BYTES,
   NATIVE_YOUTUBE_PROMPT_MAX_BYTES,
   resolveNativeSearchMaxPromptBytes,
 } from "../src/openai-contract.mjs";
+import { normalizeResponsesRequest } from "../src/openai-responses-contract.mjs";
 import { runNativeSearchDiagnostic } from "../src/gateway/native-search-diagnostic.mjs";
 import {
   mapNativeSearchAnnotations,

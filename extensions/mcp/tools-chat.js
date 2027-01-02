@@ -196,7 +196,7 @@ export function createChatToolHandlers({
       try {
         turnResult = await provider.runTurn(clientLabel, effectivePayload, onDelta, {
           incrementalOutput: wantStream,
-          captureContinuation: !isTemporaryTurn,
+          captureContinuation: false,
           ...(wantStream
             ? {
                 getOutputCommitState: () => ({
@@ -250,6 +250,7 @@ export function createChatToolHandlers({
         toolCalls,
         model: turnResult?.model || effectiveModel,
         annotations: Array.isArray(turnResult?.annotations) ? turnResult.annotations : [],
+        ...(turnResult?.nativeSearch ? { nativeSearch: turnResult.nativeSearch } : {}),
         ...(turnResult?.nativeYoutube ? { nativeYoutube: turnResult.nativeYoutube } : {}),
         usage: turnResult?.usage ?? null,
         incomplete,
@@ -440,11 +441,14 @@ export function createChatToolHandlers({
     const result = await runGeminiSearch(args, { signal });
     const sourcesMd = formatMcpCitationsMarkdown(result.annotations);
     const text = (result.content || '(empty response)') + sourcesMd;
+    const groundingMeta = typeof result.nativeSearch?.grounding_verified === 'boolean'
+      ? { grounding_verified: result.nativeSearch.grounding_verified }
+      : {};
     if (result.incomplete) {
       return {
         isError: true,
         content: [{ type: 'text', text: `[INCOMPLETE${result.incompleteReason ? `: ${result.incompleteReason}` : ''}] ${text}` }],
-        _meta: { model: result.model, incomplete: true, citations: result.annotations.length },
+        _meta: { model: result.model, incomplete: true, citations: result.annotations.length, ...groundingMeta },
       };
     }
     return {
@@ -452,6 +456,7 @@ export function createChatToolHandlers({
       _meta: {
         model: result.model,
         citations: result.annotations.length,
+        ...groundingMeta,
         ...(result.usage ? { usage: result.usage } : {}),
       },
     };

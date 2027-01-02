@@ -49,6 +49,13 @@ export const ACCOUNT_APP_MAIN_JS = `  function render() {
           ),
         ),
         el('div', { class: 'header-right' },
+          el('button', {
+            type: 'button',
+            class: 'sm gh-btn',
+            'data-role': 'github-star-btn',
+            'aria-label': t('githubStarAriaLabel'),
+            onclick: () => sendRequest('ui/open-link', { url: 'https://github.com/ShawTim/gemini-app2api' }).catch(() => {}),
+          }, el('span', null, 'GitHub'), el('span', { class: 'gh-star', 'aria-hidden': 'true' }, '★')),
           renderLangSwitch(),
           el('span', { class: 'pill ' + pillClass }, el('span', { class: 'dot', 'aria-hidden': 'true' }), pillText),
         ),

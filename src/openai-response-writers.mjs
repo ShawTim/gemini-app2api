@@ -1,22 +1,20 @@
 import crypto from 'node:crypto';
+import { toChatAnnotations } from './openai-contract.mjs';
 import { responsesCallFields } from './responses-tool-namespaces.mjs';
 import { toResponsesUsage } from './openai-usage.mjs';
+export { toChatAnnotations };
 
 const thinkingHeaders = result => ({
   'X-Thinking-Level': String(result.thinkingLevel ?? ''),
   ...(result.requestedThinkingLevel === undefined || result.requestedThinkingLevel === null ? {} : { 'X-Requested-Thinking-Level': String(result.requestedThinkingLevel) }),
   ...(result.requestedReasoningEffort === undefined ? {} : { 'X-Reasoning-Effort': result.requestedReasoningEffort }),
+  ...(typeof result.nativeSearch?.grounding_verified === 'boolean' ? { 'X-Gemini-Grounding-Verified': String(result.nativeSearch.grounding_verified) } : {}),
   ...(result.ignoredTokenParameters?.length ? { 'X-Gemini-Token-Limit': 'not-enforced', 'X-Gemini-Ignored-Parameters': result.ignoredTokenParameters.join(', ') } : {}),
 });
 const jsonHeaders = result => ({ 'Content-Type': 'application/json', ...thinkingHeaders(result), ...(result.incomplete ? { 'X-Gemini-Incomplete': 'true' } : {}) });
 const streamHeaders = { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' };
 const created = result => result.created ?? Math.floor(Date.now() / 1000);
 const unique = prefix => prefix + crypto.randomBytes(12).toString('hex');
-
-export const toChatAnnotations = (annotations = []) => annotations.map(a => ({
-  type: 'url_citation',
-  url_citation: { url: a.url, title: a.title, start_index: a.start_index, end_index: a.end_index },
-}));
 
 /** Completed or explicitly incomplete results; never label partial output completed. */
 export function writeChatResponse(res, result, { stream = false, includeUsage = false } = {}) {

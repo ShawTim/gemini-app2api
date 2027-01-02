@@ -59,5 +59,5 @@ Use `gemini-app` (installed via `npm i -g gemini-app-cli` or run with `npx -y ge
 
 1. Prefer `--json` or `--schema` when consuming output programmatically in scripts.
 2. Use `--tools readonly --cwd <repo>` for multi-file read-only codebase reviews instead of manually concatenating dozens of files.
-3. Pass `-f <path>` for targeted text files, `--pdf <path>` for native PDF documents, and `-i <path>` for images (up to 16 combined images + PDFs).
+3. Pass `-f <path>` for any supported local attachment (UTF-8 text/code, PDF, Office `.docx`/`.xlsx`/`.pptx`, image, audio, or video), `--pdf <path>` (or `--document <path>`) for PDF/Office/text documents, and `-i <path>` for images (up to 16 combined attachments).
 4. If `gemini-app status` exits `1`, ask the user to run `gemini-app login`. Never print or inspect `~/.gemini-app2api-cli/auth.json`.

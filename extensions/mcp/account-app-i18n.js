@@ -38,6 +38,11 @@ export const ACCOUNT_APP_I18N = Object.freeze({
     'zh-HK': '語言',
     'zh-CN': '语言',
   }),
+  githubStarAriaLabel: Object.freeze({
+    en: 'GitHub repository · Star Gemini App2API',
+    'zh-HK': 'GitHub 專案頁 · 點 Star 支持',
+    'zh-CN': 'GitHub 仓库 · 点 Star 支持',
+  }),
   pillFinishingSignIn: Object.freeze({
     en: 'Finishing sign-in…',
     'zh-HK': '正在完成登入…',
@@ -779,9 +784,9 @@ export const ACCOUNT_APP_I18N = Object.freeze({
     'zh-CN': 'Gemini 历史记录已关闭',
   }),
   historyOffWarning: Object.freeze({
-    en: 'Google forces Auto model selection while Gemini History is off — explicit models (Neon, Helium, Carbon) and YouTube summary will fail until you turn History on below or at Google Gemini Activity.',
-    'zh-HK': '關閉 Gemini 記錄時，Google 會強制使用 Auto 模型，導致明確指定模型（Neon、Helium、Carbon）與 YouTube 摘要失敗。可在下方一鍵開啟記錄，或前往 Google Gemini 活動記錄設定。',
-    'zh-CN': '关闭 Gemini 历史记录时，Google 会强制使用 Auto 模型，导致明确指定模型（Neon、Helium、Carbon）与 YouTube 摘要失败。可在下方一键开启历史记录，或前往 Google Gemini 活动记录设置。',
+    en: 'Google forces Auto model selection while Gemini History is off — explicit models (Neon, Helium, Carbon), Veo video, and YouTube summary will fail until you turn History on below or at Google Gemini Activity.',
+    'zh-HK': '關閉 Gemini 記錄時，Google 會強制使用 Auto 模型，導致明確指定模型（Neon、Helium、Carbon）、Veo 影片與 YouTube 摘要失敗。可在下方一鍵開啟記錄，或前往 Google Gemini 活動記錄設定。',
+    'zh-CN': '关闭 Gemini 历史记录时，Google 会强制使用 Auto 模型，导致明确指定模型（Neon、Helium、Carbon）、Veo 视频与 YouTube 摘要失败。可在下方一键开启历史记录，或前往 Google Gemini 活动记录设置。',
   }),
   historyRowLabel: Object.freeze({
     en: 'Gemini History',

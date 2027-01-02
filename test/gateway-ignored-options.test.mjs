@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import OpenAI from 'openai';
-import { normalizeChatRequest, normalizeResponsesRequest, buildCanonicalPrompt } from '../src/openai-contract.mjs';
+import { normalizeChatRequest, buildCanonicalPrompt } from '../src/openai-contract.mjs';
+import { normalizeResponsesRequest } from '../src/openai-responses-contract.mjs';
 import { compileConsumerTools } from '../native-wire/consumer-tool-codec.mjs';
 import { fixture } from './gateway-fixture.mjs';
 

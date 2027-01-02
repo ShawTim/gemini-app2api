@@ -220,7 +220,7 @@ export function createPrivacyUiActions({
       const text = normalized === true
         ? 'Gemini chat history is ON for the signed-in Google account (explicit models work normally).'
         : normalized === false
-          ? 'Warning: Gemini chat history is OFF for the signed-in Google account. Google forces Auto model selection while History is off, so explicit models (Neon, Helium, Carbon) and YouTube summary will fail until turned on at Google Gemini Activity (gemini-auto, Search, Image, Music and Video still work).'
+          ? 'Warning: Gemini chat history is OFF for the signed-in Google account. Google forces Auto model selection while History is off, so explicit models (Neon, Helium, Carbon), Veo video, and YouTube summary will fail until turned on at Google Gemini Activity (gemini-auto, Search, Image, and Music still work).'
           : 'Gemini chat history setting is unknown: Google did not report a saved preference for this account.';
       return {
         content: [{ type: 'text', text }],

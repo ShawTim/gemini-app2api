@@ -83,7 +83,7 @@ function makeDemo() {
     },
     {
       id: 'acct_secondary', label: 'Secondary workspace', enabled: true, priority: 0, status: 'ready', authenticationStatus: 'signed_in', cooldownUntil: null, lastUsedAt: ago(38), inFlight: 1, requests: 946, successes: 941, failures: 4,
-      demoHistory: true, demoMemory: false, demoWatermark: false,
+      demoHistory: true, demoMemory: false, demoWatermark: null,
       quota: STATIC_DEMO ? demoUsage(1) : { source: 'unknown', remainingPercent: null, updatedAt: null },
       subscription: { source: 'official', status: 'ok', tier: 'pro', updatedAt: ago(480) },
       terms: { status: 'accepted', acceptedAt: ago(86400), version: 1 },
@@ -124,6 +124,7 @@ function makeDemo() {
   const settings = { host: '127.0.0.1', port: 18989, timeoutMs: 120000, maxConcurrent: 6, maxRequestImages: 24, queueWaitMs: 0, queueMaxPending: 16, downgradeBackoffRetries: 0, defaultReasoningEffort: '', effectiveDefaultReasoningEffort: 'high', maxRecoveryRetries: null, effectiveMaxRecoveryRetries: null, chatStreamThoughts: false, quotaFailoverEnabled: true, emptyResponseFailoverEnabled: true, automaticRecoveryEnabled: true, liveValidationLocked: false, prefixCacheEnabled: true, autoDeleteConversations: true, maxBodyBytes: 4194304, continuation: false, allowRemoteImages: false, mcpEnabled: true, nativeYoutubeEnabled: false, sessionTtlMs: 1800000, maxSessions: 256, outboundUserAgent: '', effectiveOutboundUserAgent: 'node', runtimeFacts: { prefixCacheMaxEntries: 128, prefixCacheMaxPerOwner: 8, prefixCacheIdleTtlMinutes: 60, prefixCacheMaxAgeMinutes: 180, maxTools: 256, maxToolDeclarationBytes: 524288, nativeSearchMaxPromptBytes: 16384, http2PingIntervalMs: 15000, routingPolicyMode: 'all_eligible_accounts', configuredAccountCount: null } };
   return syncDemoState({
     version: 'demo', uptimeSeconds: 31384, mode: 'native-direct', toolProtocol: 'prompt', ready: true,
+    quotaFailoverEnabled: true, emptyResponseFailoverEnabled: true, automaticRecoveryEnabled: true, generalFailoverDisabled: false,
     metrics: { requests: 3132, errors: 20, active: 3, successRate: 99.36, p50Ms: 1248, p95Ms: 2840 },
     accounts, sessions,
     failovers: [{ at: ago(285), sessionId: 'sess_demo_003', from: 'acct_reserve', to: 'acct_primary', reason: 'rate_limit' }, { at: ago(2140), sessionId: 'sess_demo_006', from: 'acct_primary', to: 'acct_secondary', reason: 'network_error' }],
@@ -230,6 +231,32 @@ async function demoApi(path, method, data) {
     if (a.authenticationStatus !== 'signed_in') throw { code: 'ACCOUNT_LOGIN_REQUIRED', status: 409 };
     a.terms = { status: 'accepted', acceptedAt: new Date().toISOString(), version: 1 }; audit('account.terms.accepted', a.id); return { terms: clone(a.terms), generationRequests: 0 };
   }
+  const subMatch = /^\/accounts\/([^/]+)\/subscription$/.exec(path);
+  if (subMatch && method === 'POST') {
+    const a = demo.accounts.find(a => a.id === decodeURIComponent(subMatch[1]));
+    if (!a) throw { code: 'ACCOUNT_NOT_FOUND', status: 404 };
+    if (a.authenticationStatus !== 'signed_in') throw { code: 'ACCOUNT_LOGIN_REQUIRED', status: 409 };
+    const tier = a.subscription?.tier && a.subscription.tier !== 'unknown' ? a.subscription.tier : 'pro';
+    a.subscription = { ...(a.subscription || {}), source: 'official', status: 'ok', tier, updatedAt: new Date().toISOString() };
+    syncDemoState();
+    return { subscription: clone(a.subscription) };
+  }
+  const prefMatch = /^\/accounts\/([^/]+)\/(history|memory|watermark)$/.exec(path);
+  if (prefMatch && (method === 'POST' || method === 'PATCH')) {
+    const a = demo.accounts.find(a => a.id === decodeURIComponent(prefMatch[1]));
+    if (!a) throw { code: 'ACCOUNT_NOT_FOUND', status: 404 };
+    if (a.authenticationStatus !== 'signed_in') throw { code: 'ACCOUNT_LOGIN_REQUIRED', status: 409 };
+    const kind = prefMatch[2];
+    const prop = kind === 'history' ? 'demoHistory' : kind === 'memory' ? 'demoMemory' : 'demoWatermark';
+    if (method === 'PATCH') {
+      if (data?.confirmed !== true) throw { code: 'CONFIRMATION_REQUIRED', status: 400 };
+      if (typeof data?.enabled !== 'boolean') throw { code: 'INVALID_PREFERENCE_VALUE', status: 400 };
+      a[prop] = data.enabled;
+      audit(`account.${kind}.updated`, a.id);
+    }
+    const enabled = typeof a[prop] === 'boolean' ? a[prop] : null;
+    return { [kind]: { enabled, checkedAt: new Date().toISOString() } };
+  }
   const convCountMatch = /^\/accounts\/([^/]+)\/conversations\/count$/.exec(path);
   if (convCountMatch && method === 'POST') {
     const a = demo.accounts.find(a => a.id === decodeURIComponent(convCountMatch[1]));
@@ -316,7 +343,7 @@ async function demoApi(path, method, data) {
     audit('settings.updated', 'runtime');
     return clone(demo.settings);
   }
-  if (path === '/playground' && method === 'POST') return { model: data.model, choices: [{ message: { role: 'assistant', content: L('The demo is working. This is a fixed synthetic response, not model output. Your message was not sent to a provider.', '示範運作正常。這是固定的合成回應，並非模型輸出。你的訊息沒有發送至供應商。') }, finish_reason: 'stop' }] };
+  if (path === '/playground' && method === 'POST') return { model: data.model, choices: [{ message: { role: 'assistant', content: L('The demo is working. This is a fixed synthetic response, not model output. Your message was not sent to a provider.', '示範運作正常。這是固定的合成回應，並非模型輸出。你的訊息沒有發送至供應商。', '演示运行正常。这是固定的合成响应，并非模型输出。你的消息未发送至供应商。') }, finish_reason: 'stop' }] };
   throw { code: 'DEMO_ONLY' };
 }
 

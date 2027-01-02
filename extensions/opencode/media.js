@@ -1,4 +1,6 @@
-import { AUDIO_FORMAT_MIMES, isSupportedImageDetail } from '../../src/image-input.mjs';
+import { AUDIO_FORMAT_MIMES, SUPPORTED_DOCUMENT_MIMES, isSupportedImageDetail } from '../../src/image-input.mjs';
+
+const documentMimes = new Set(SUPPORTED_DOCUMENT_MIMES);
 
 const audioFormats = new Map(Object.entries(AUDIO_FORMAT_MIMES).map(([format, mime]) => [mime, format]));
 audioFormats.set('audio/mp3', 'mp3');
@@ -63,7 +65,7 @@ function normalizePart(part) {
   }
   if (type === 'file' || type === 'image_url') {
     if (mime.startsWith('video/')) return { type: 'video_url', video_url: { url } };
-    if (mime === 'application/pdf' && type === 'image_url') return { type: 'file', file: { file_data: url } };
+    if (documentMimes.has(mime) && type === 'image_url') return { type: 'file', file: { file_data: url } };
     if (mime.startsWith('image/') && type === 'file') return { type: 'image_url', image_url: { url } };
   }
   return shorthand ? { type, [type]: value } : part;

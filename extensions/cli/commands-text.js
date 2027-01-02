@@ -265,6 +265,10 @@ export async function handleSearch({ parsed, handlers, stdin, stdout, stderr, si
           model: result.model,
           content: result.content,
           sources,
+          ...(typeof result.nativeSearch?.grounding_verified === 'boolean'
+            ? { grounding_verified: result.nativeSearch.grounding_verified }
+            : {}),
+          ...(result.nativeSearch ? { native_search: result.nativeSearch } : {}),
           ...(result.usage ? { usage: result.usage } : {}),
         },
         null,

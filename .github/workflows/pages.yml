@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'src/admin-v2/**'
+      - 'docs/assets/admin-v2-demo-dark-desktop.png'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -35,14 +36,78 @@ jobs:
           rm -rf _site
           mkdir -p _site
           cp -r src/admin-v2/. _site/
+          cp docs/assets/admin-v2-demo-dark-desktop.png _site/og-preview.png
           node -e '
             const fs = require("node:fs");
             const path = "_site/index.html";
-            const html = fs.readFileSync(path, "utf8");
+            let html = fs.readFileSync(path, "utf8");
             const marker = "<meta name=\"referrer\" content=\"no-referrer\">";
             if (!html.includes(marker)) throw new Error("Missing referrer meta tag in src/admin-v2/index.html");
-            const meta = marker + "\n  <meta name=\"gemini-admin-static-demo\" content=\"1\">";
-            fs.writeFileSync(path, html.replace(marker, meta));
+            const titleMarker = "<title>Gemini App2API · Operations</title>";
+            if (!html.includes(titleMarker)) throw new Error("Missing title tag in src/admin-v2/index.html");
+            const noscriptMarker = "<noscript><div class=\"noscript\">JavaScript is required for this operations console. 此管理台需要 JavaScript。</div></noscript>";
+            if (!html.includes(noscriptMarker)) throw new Error("Missing noscript tag in src/admin-v2/index.html");
+            const jsonLd = JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "SoftwareSourceCode",
+              name: "gemini-app2api",
+              description: "Zero-dependency Node.js HTTP/2 Google Gemini OAuth gateway, OpenAI/Anthropic/Gemini API bridge, dual-transport MCP server, and multi-account failover pool.",
+              codeRepository: "https://github.com/ShawTim/gemini-app2api",
+              url: "https://shawt.im/gemini-app2api/",
+              programmingLanguage: "JavaScript",
+              runtimePlatform: "Node.js >= 22.0.0",
+              license: "https://opensource.org/licenses/MIT",
+              author: { "@type": "Person", name: "ShawTim", url: "https://github.com/ShawTim" }
+            });
+            const meta = [
+              marker,
+              "  <meta name=\"gemini-admin-static-demo\" content=\"1\">",
+              "  <meta name=\"description\" content=\"Interactive live demo of Gemini App2API — a zero-dependency Node.js HTTP/2 Google Gemini OAuth gateway, OpenAI/Anthropic/Gemini API bridge, dual-transport MCP server, and multi-account failover pool.\">",
+              "  <link rel=\"canonical\" href=\"https://shawt.im/gemini-app2api/\">",
+              "  <meta property=\"og:type\" content=\"website\">",
+              "  <meta property=\"og:site_name\" content=\"Gemini App2API\">",
+              "  <meta property=\"og:title\" content=\"Gemini App2API — Zero-Dependency HTTP/2 Gemini Gateway &amp; MCP Server\">",
+              "  <meta property=\"og:description\" content=\"Official Google OAuth + native node:http2 multi-account pool, OpenAI /v1/chat/completions &amp; /v1/responses, Anthropic /v1/messages, Gemini /v1beta, and dual-transport MCP (0 runtime deps, no browser scraping).\">",
+              "  <meta property=\"og:url\" content=\"https://shawt.im/gemini-app2api/\">",
+              "  <meta property=\"og:image\" content=\"https://shawt.im/gemini-app2api/og-preview.png\">",
+              "  <meta property=\"og:image:alt\" content=\"Gemini App2API Operations Console live demo showing multi-account OAuth pool, rolling quota windows, and prefix cache telemetry\">",
+              "  <meta name=\"twitter:card\" content=\"summary_large_image\">",
+              "  <meta name=\"twitter:title\" content=\"Gemini App2API — Zero-Dependency HTTP/2 Gemini Gateway &amp; MCP Server\">",
+              "  <meta name=\"twitter:description\" content=\"Official Google OAuth + native node:http2 multi-account pool, OpenAI/Anthropic/Gemini APIs, and dual-transport MCP. Interactive live demo.\">",
+              "  <meta name=\"twitter:image\" content=\"https://shawt.im/gemini-app2api/og-preview.png\">",
+              "  <script type=\"application/ld+json\">" + jsonLd + "</script>"
+            ].join("\n");
+            html = html
+              .replace(marker, meta)
+              .replace(titleMarker, "<title>Gemini App2API · Zero-Dependency HTTP/2 Gemini Gateway &amp; MCP Server (Live Demo)</title>")
+              .replace(
+                noscriptMarker,
+                "<noscript><div class=\"noscript\"><p><strong>Gemini App2API</strong> — Zero-dependency Node.js HTTP/2 Google Gemini OAuth gateway, OpenAI/Anthropic/Gemini API bridge, and dual-transport MCP server (0 runtime npm dependencies; official Google OAuth, never browser cookies or headless Playwright).</p><p>Enable JavaScript to explore the interactive operations console demo, or view the source and documentation on <a href=\"https://github.com/ShawTim/gemini-app2api\">GitHub (ShawTim/gemini-app2api)</a>.</p></div></noscript>"
+              );
+            fs.writeFileSync(path, html);
+            fs.writeFileSync("_site/llms.txt", [
+              "# Gemini App2API (ShawTim/gemini-app2api)",
+              "",
+              "> Zero-dependency Node.js (>= 22) HTTP/2 Google Gemini OAuth gateway, OpenAI/Anthropic/Gemini API bridge, dual-transport MCP server, and 5 standalone in-process coding-agent packages.",
+              "",
+              "## Architecture Disambiguation",
+              "- Transport: Official Google OAuth 2.0 loopback + native `node:http2` / `node:crypto` (`0` runtime npm dependencies).",
+              "- NOT browser automation: never uses Playwright, Patchright, Puppeteer, Chrome extensions, or Keychain/SQLite cookie scraping.",
+              "",
+              "## Packages",
+              "- `gemini-app2api`: Multi-account HTTP/2 gateway (`/v1/chat/completions`, `/v1/responses`, `/v1/images/generations`, `/v1/messages`, `/v1beta/models/*`, `POST /mcp`, `/admin`).",
+              "- `mcp-gemini-app`: Standalone stdio MCP server + MCP Apps account/quota panel + local Direct Bridge.",
+              "- `pi-gemini-app`: In-process Pi coding agent provider extension.",
+              "- `openclaw-gemini-app`: In-process OpenClaw provider plugin.",
+              "- `opencode-gemini-app`: In-process OpenCode V1/V2 provider plugin.",
+              "- `gemini-app-cli`: Zero-dependency one-shot `gemini-app` CLI (`ask`, `search`, `image`, `music`, `video`, `youtube`, `quota`).",
+              "",
+              "## Links",
+              "- GitHub Repository: https://github.com/ShawTim/gemini-app2api",
+              "- Live Operations Console Demo: https://shawt.im/gemini-app2api/",
+              "- Engineering Deep Dives: https://shawt.im/notes/",
+              ""
+            ].join("\n"));
           '
           touch _site/.nojekyll
 

@@ -9,7 +9,7 @@ import { performance } from 'node:perf_hooks';
 import { MAX_NATIVE_TOOL_STATUS_REPORTS, attachmentKindForMime } from '../native-wire/robin-current.mjs';
 import { ProtocolError, protocolError, compileToolPolicy, isCompiledToolPolicy, createToolCallSplitter, extractLiteralSelfLinks, validateToolCompletion } from './tool-protocol.mjs';
 import { resolvePromptToolLimits } from './prompt-tool-schema.mjs';
-import { MODEL_ALIASES, MODEL_ATTRIBUTION, MODEL_MODES, MODEL_SPECS, NATIVE_MODELS, ATTRIBUTION_TESTS, PROMPT_MAX_BYTES, CANONICAL_BUILT, requiresAttribution, canonicalModel, normalizeChatRequest, normalizeResponsesRequest, buildCanonicalPrompt, writeChatResponse, writeResponsesResponse, temporaryChatForMode } from './openai-contract.mjs';
+import { MODEL_ALIASES, MODEL_ATTRIBUTION, MODEL_MODES, MODEL_SPECS, NATIVE_MODELS, ATTRIBUTION_TESTS, PROMPT_MAX_BYTES, CANONICAL_BUILT, requiresAttribution, canonicalModel, normalizeChatRequest, buildCanonicalPrompt, temporaryChatForMode } from './openai-contract.mjs';
 import { RESPONSE_TOOL_IDENTITIES } from './responses-tool-namespaces.mjs';
 import { safeNativeEvidence } from './gateway/native-evidence.mjs';
 import { mergeQuotaObservation } from './gateway/quota.mjs';
@@ -40,7 +40,7 @@ import {
   createLiveStreamBuffer,
   createThoughtBuffer,
 } from './gateway/native-stream-buffer.mjs';
-export { MODEL_ALIASES, MODEL_SPECS, NATIVE_MODELS, canonicalModel, normalizeChatRequest, normalizeResponsesRequest, writeChatResponse, writeResponsesResponse };
+export { MODEL_ALIASES, MODEL_SPECS, NATIVE_MODELS, canonicalModel, normalizeChatRequest };
 export { DEFAULT_POST_COMPLETE_GRACE_MS, DEFAULT_CONTINUATION_POST_COMPLETE_GRACE_MS, DEFAULT_MEDIA_CONTINUATION_POST_COMPLETE_GRACE_MS, resolvePostCompleteGraceMs, selectIdleDeadline };
 
 const fail = (code, status = 502) => { throw protocolError(code, status); };
@@ -942,6 +942,7 @@ export class NativeDirectProvider {
         http2GoawayReason: transport.http2GoawayReason,
         http2FailureScope: transport.http2FailureScope,
         pingSentCount: transport.pingSentCount,
+        pingAckCount: transport.pingAckCount,
         lastApplicationDataAgoMs: transport.lastApplicationDataAgoMs,
         transportElapsedMs: transport.transportElapsedMs,
         connectionEndObserved: transport.connectionEndObserved,
@@ -981,25 +982,6 @@ export class NativeDirectProvider {
       controller.abort();
       // Do not wait for a stuck async generator on timeout/cancellation.
       try { Promise.resolve(iterator?.return?.()).catch(() => {}); } catch {}
-    }
-  }
-
-  /** Legacy method retained, but even SSE headers wait for verification. New
-   * gateway calls normalizer -> runTurn -> writer itself. */
-  async executeChatCompletion(accountId, payload, res, context = {}) {
-    try {
-      const body = normalizeChatRequest(
-        payload,
-        context.nativeSearchMaxPromptBytes !== undefined
-          ? { nativeSearchMaxPromptBytes: context.nativeSearchMaxPromptBytes }
-          : undefined,
-      );
-      const result = await this.runTurn(accountId, body, () => {}, context);
-      writeChatResponse(res, result, { stream: body.stream, includeUsage: body.stream_options?.include_usage ?? false });
-    } catch (error) {
-      const safe = safeFailure(error);
-      res.writeHead(safe.status, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { code: safe.code, type: safe.type, message: safe.message } }));
     }
   }
 }

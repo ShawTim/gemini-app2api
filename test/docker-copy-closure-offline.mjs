@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 assert.ok(process.env.PI_SCRATCH_DIR && path.isAbsolute(process.env.PI_SCRATCH_DIR));
 const scratch = fs.mkdtempSync(path.join(process.env.PI_SCRATCH_DIR, 'docker-copy-closure-'));
-const required = ['src/openai-usage.mjs', 'src/responses-tool-namespaces.mjs'];
+const required = ['src/openai-usage.mjs', 'src/openai-responses-contract.mjs', 'src/responses-tool-namespaces.mjs'];
 const dockerfile = fs.readFileSync(path.join(root, 'Dockerfile'), 'utf8');
 const ignore = fs.readFileSync(path.join(root, '.dockerignore'), 'utf8');
 function filesUnder(relative) {

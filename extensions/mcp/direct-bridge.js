@@ -10,9 +10,9 @@ import {
   freeTierEffectiveModel,
   ignoresThinkingInput,
   normalizeChatRequest,
-  normalizeResponsesRequest,
   resolveDefaultThinkingLevelEnv,
 } from '../../src/openai-contract.mjs';
+import { normalizeResponsesRequest } from '../../src/openai-responses-contract.mjs';
 import { RESPONSE_TOOL_IDENTITIES } from '../../src/responses-tool-namespaces.mjs';
 import { NativeDirectProvider } from '../../src/native-provider.mjs';
 import { openDirectTurn as defaultOpenDirectTurn } from '../../src/gateway/native-transport.mjs';
@@ -37,9 +37,16 @@ import {
   parseOptOutBooleanEnv,
 } from '../../src/gateway/continuation-turn.mjs';
 import { createResponseDelivery } from '../../src/gateway/response-delivery.mjs';
+import { resolvePreProgressTimeoutMs } from '../../src/gateway/native-idle.mjs';
+import {
+  automaticRecoveryKind,
+  maxAutomaticRecoveryRetries,
+  resolveMaxRecoveryRetriesEnv,
+} from '../../src/gateway/automatic-recovery.mjs';
 import {
   formatUnsupportedNativeToolGuidance,
   isUnsupportedNativeToolCode,
+  normalizeNativeToolReportReason,
 } from '../../src/gateway/native-tool-guidance.mjs';
 import { isModelExcludedForTier } from '../../src/gateway/subscription.mjs';
 import { fault } from '../../src/gateway/oauth-client-defaults.mjs';
@@ -133,10 +140,14 @@ function toOpenAiError(err, nowMs = Date.now()) {
             ? 'invalid_request_error'
             : 'server_error';
   const param = typeof err?.param === 'string' ? err.param : null;
+  const nativeToolReportReason =
+    code === 'UNSUPPORTED_NATIVE_TOOL_REPORT'
+      ? normalizeNativeToolReportReason(err?.nativeToolReportReason)
+      : null;
   const message = unsupportedNativeTool
     ? `[${code}] ${formatUnsupportedNativeToolGuidance('direct_bridge', {
         nativeToolTurn: err?.nativeToolTurn === true,
-        reportReason: code === 'UNSUPPORTED_NATIVE_TOOL_REPORT' ? err?.nativeToolReportReason : null,
+        reportReason: nativeToolReportReason,
       })}`
     : hardQuotaExhausted || transientQuota
       ? formatDirectBridgeQuotaMessage(code, {
@@ -166,6 +177,7 @@ function toOpenAiError(err, nowMs = Date.now()) {
         type,
         param,
         code,
+        ...(nativeToolReportReason ? { native_tool_report_reason: nativeToolReportReason } : {}),
         ...(unsupportedNativeTool ? { terminal: true, retryable: false, client_action: 'stop_turn' } : {}),
       },
     },
@@ -335,6 +347,7 @@ export function createDirectOpenAiBridge({
   const inFlightTasks = new Set();
   const activeTurnConvIds = new Set();
   const imageBlobCache = createImageBlobCache();
+  const effectiveMaxRecoveryRetries = resolveMaxRecoveryRetriesEnv(env);
 
   const effectiveFetchUsage =
     fetchGoogleUsageInfo !== undefined
@@ -541,8 +554,17 @@ export function createDirectOpenAiBridge({
         },
       });
 
-      const runAttemptWithAccess = async (accessToken) => {
+      const bridgeDeadlineAt = now() + requestTimeoutMs;
+      const runAttemptWithAccess = async (accessToken, { attempt = 0, recoveryCode = null, recoveryReason = null } = {}) => {
         quotaController.assertAvailable(accountId, canonical.model);
+        const attemptTimeoutMs =
+          attempt === 0
+            ? requestTimeoutMs
+            : Math.max(1, Math.min(requestTimeoutMs, bridgeDeadlineAt - now()));
+        const preProgressTimeoutMs = resolvePreProgressTimeoutMs(attemptTimeoutMs, {
+          attempt,
+          allowRetry: true,
+        });
         const provider = new NativeDirectProvider(
           { getValidAccessToken: async () => accessToken },
           {
@@ -552,11 +574,13 @@ export function createDirectOpenAiBridge({
             nativeToolRunner: runNativeToolTurn,
             blobCache: imageBlobCache,
             ...(typeof authManager.getClientInstanceId === 'function' ? { clientInstanceId: authManager.getClientInstanceId() } : {}),
-            timeoutMs: requestTimeoutMs,
+            timeoutMs: attemptTimeoutMs,
           },
         );
         return await continuationTurn.runAttempt({
           accountId,
+          recoveryCode,
+          recoveryReason,
           onBeforeDispatch: ({ status: cacheStatus, bypassReason }) => {
             if (!res.headersSent) {
               if (cacheStatus) res.setHeader('X-Gemini-Prefix-Cache', cacheStatus);
@@ -573,7 +597,8 @@ export function createDirectOpenAiBridge({
             if (inFlightConvKey) activeTurnConvIds.add(inFlightConvKey);
             try {
               const turnResult = await provider.runTurn(accountId, canonical, (ev) => delivery.accept(ev), {
-                timeoutMs: requestTimeoutMs,
+                timeoutMs: attemptTimeoutMs,
+                ...(preProgressTimeoutMs !== null ? { preProgressTimeoutMs } : {}),
                 preNormalized: true,
                 incrementalOutput: true,
                 deferToolCalls: true,
@@ -599,22 +624,44 @@ export function createDirectOpenAiBridge({
       };
 
       let result;
-      try {
-        result = await runAttemptWithAccess(cred.access);
-      } catch (err) {
-        const committed = delivery.attemptDisposition(err).replayBlocked;
-        if (!committed && AUTH_RETRY_CODES.has(err?.code) && !controller.signal.aborted) {
-          delivery.discard();
-          cred = await authManager.getValidCredential({
-            forceRefresh: true,
-            signal: controller.signal,
-            ...(cred.accountEpoch !== undefined ? { expectedAccountEpoch: cred.accountEpoch } : {}),
+      let authRefreshed = false;
+      let recoveryAttempts = 0;
+      let nextRecoveryCode = null;
+      let nextRecoveryReason = null;
+      for (;;) {
+        try {
+          result = await runAttemptWithAccess(currentAccessToken, {
+            attempt: recoveryAttempts,
+            recoveryCode: nextRecoveryCode,
+            recoveryReason: nextRecoveryReason,
           });
-          applyEffectiveModelForCred(canonical, requestedModel, cred);
-          currentAccessToken = cred.access;
-          currentModel = canonical.model;
-          result = await runAttemptWithAccess(cred.access);
-        } else {
+          break;
+        } catch (err) {
+          const committed = delivery.attemptDisposition(err).replayBlocked;
+          if (!committed && !controller.signal.aborted) {
+            if (AUTH_RETRY_CODES.has(err?.code) && !authRefreshed) {
+              authRefreshed = true;
+              delivery.discard();
+              cred = await authManager.getValidCredential({
+                forceRefresh: true,
+                signal: controller.signal,
+                ...(cred.accountEpoch !== undefined ? { expectedAccountEpoch: cred.accountEpoch } : {}),
+              });
+              applyEffectiveModelForCred(canonical, requestedModel, cred);
+              currentAccessToken = cred.access;
+              currentModel = canonical.model;
+              continue;
+            }
+            const kind = automaticRecoveryKind(err, canonical.model, { allowAutoModel: true });
+            const maxRetries = maxAutomaticRecoveryRetries(kind, effectiveMaxRecoveryRetries);
+            if (kind && kind !== 'quota' && recoveryAttempts < maxRetries && bridgeDeadlineAt - now() > 1_000) {
+              recoveryAttempts++;
+              nextRecoveryCode = err.code;
+              nextRecoveryReason = err.toolProtocolReason ?? err.nativeEvidence?.toolProtocolReason ?? null;
+              delivery.discard();
+              continue;
+            }
+          }
           throw err;
         }
       }

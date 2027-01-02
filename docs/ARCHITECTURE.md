@@ -37,7 +37,8 @@ src/gateway-server.mjs          (boot, .env, StateStore lock, bounded shutdown)
         ▼
 src/gateway/app.mjs             (HTTP routes, AdmissionQueue, AccountPool, ContinuationCache)
         │
-        ├──► src/openai-contract.mjs      (OpenAI Chat/Responses -> normalizeChatRequest & SSE/JSON writers)
+        ├──► src/openai-contract.mjs      (OpenAI Chat -> normalizeChatRequest & canonical prompt)
+        ├──► src/openai-responses-contract.mjs (OpenAI /v1/responses -> normalizeResponsesRequest -> normalizeChatRequest)
         ├──► src/anthropic-contract.mjs   (Gateway-only Anthropic /v1/messages* -> normalizeChatRequest)
         ├──► src/gemini-api-contract.mjs  (Gateway-only Google Gemini /v1beta/models/* -> normalizeChatRequest)
         │        │
@@ -58,7 +59,7 @@ src/gateway/app.mjs             (HTTP routes, AdmissionQueue, AccountPool, Conti
 
 - **`src/gateway-server.mjs`**: Product entrypoint (`npm start`). Loads local `.env` (`environment.mjs`), parses env overrides, acquires and locks `StateStore`, mounts `createGateway(...)`, and executes bounded shutdown (`closeBounded`).
 - **`src/gateway/app.mjs`**: Main HTTP server (`createGateway`). Routes `/v1/chat/completions`, `/v1/responses`, `/v1/messages`, `/v1/messages/count_tokens`, `/v1beta/models`, `/v1beta/models/{model}` (+ `:generateContent`, `:streamGenerateContent`, `:countTokens`), `/v1/models`, `/v1/images/generations`, `/v1/music/generations`, `/v1/videos/generations`, `POST /mcp`, `/health`, `/ready`, and `/admin/*` (plus `src/admin-v2/` static assets). All text/tool protocols — OpenAI (`/v1/chat/completions`, `/v1/responses`), Anthropic (`/v1/messages`), and Google Gemini (`/v1beta/models/*`) — converge into the single canonical `normalizeChatRequest` -> `createChatExecutor().execute()` (`src/gateway/chat-execution.mjs`) pipeline sharing `AdmissionQueue`, `AccountPool`, `ContinuationCache`, `RequestResumption`, and `QuotaRefreshJobs`.
-- **`src/openai-contract.mjs`** & **`src/openai-response-writers.mjs`**: OpenAI v1 compatibility contract (`normalizeChatRequest`, `normalizeResponsesRequest`, `buildCanonicalPrompt`, plus re-exported `writeChatResponse`, `writeResponsesResponse`, `toChatAnnotations` from `openai-response-writers.mjs`). Defines `NATIVE_MODELS` (`gemini-neon`, `gemini-carbon`, `gemini-helium`, `gemini-auto`), `MODEL_ALIASES` (`gemini-argon -> gemini-neon`, `gemini-hydrogen -> gemini-helium`, `gemini-helium-low -> gemini-auto`, `gemini-flash-lite -> gemini-auto`), `MODEL_MODES`, `temporaryChatForMode` (temporary chat restricted to Auto/mode 6), and `native_search` / `native_youtube` thinking-level eligibility.
+- **`src/openai-contract.mjs`**, **`src/openai-responses-contract.mjs`** & **`src/openai-response-writers.mjs`**: OpenAI v1 compatibility contract split by surface so Chat-only standalone extensions omit Responses normalization and HTTP JSON writers from their runtime bundle. `openai-contract.mjs` defines `normalizeChatRequest`, `buildCanonicalPrompt`, `toChatAnnotations`, `NATIVE_MODELS` (`gemini-neon`, `gemini-carbon`, `gemini-helium`, `gemini-auto`), `MODEL_ALIASES` (`gemini-argon -> gemini-neon`, `gemini-hydrogen -> gemini-helium`, `gemini-helium-low -> gemini-auto`, `gemini-flash-lite -> gemini-auto`), `MODEL_MODES`, `temporaryChatForMode` (temporary chat restricted to Auto/mode 6), and `native_search` / `native_youtube` thinking-level eligibility; `openai-responses-contract.mjs` implements `normalizeResponsesRequest` and Responses replay item validators; `openai-response-writers.mjs` implements `writeChatResponse` and `writeResponsesResponse`.
 - **`src/anthropic-contract.mjs`**: Gateway-only Anthropic Messages API contract (`resolveAnthropicModel`, `normalizeAnthropicMessagesRequest`). Translates Anthropic `/v1/messages` & `/v1/messages/count_tokens` requests (including route-scoped `claude-*` aliases, `system` blocks, base64 images/PDFs, multi-`tool_result` turns, replayed `thinking`/`redacted_thinking`, `thinking` budgets/adaptive effort, and hashed `metadata.user_id` session identity) into `normalizeChatRequest` while keeping `/v1/models` strictly canonical.
 - **`src/gemini-api-contract.mjs`**: Gateway-only Google Gemini Native REST API contract (`resolveGeminiApiModel`, `normalizeGeminiGenerateContentRequest`). Translates `/v1beta/models/*` requests (route-scoped `gemini-*pro*` -> `gemini-neon`, `gemini-*flash-lite*` -> `gemini-auto`, and `gemini-*flash*` -> `gemini-helium` aliases, `camelCase`/`snake_case` REST fields, `systemInstruction`, multimodal `inlineData`, `thinkingConfig`, `responseMimeType` + `responseSchema`/`responseJsonSchema`, replayed `thought: true` & `thoughtSignature`, recursive uppercase Google `Schema` normalization, optional-ID `functionCall`/`functionResponse` pairing, `toolConfig.functionCallingConfig`, and `tools: [{ googleSearch: {} }]` -> `native_search`) into `normalizeChatRequest` while keeping `GET /v1/models` and `GET /v1beta/models` strictly on the 4 canonical IDs.
 - **`src/native-provider.mjs`**: `NativeDirectProvider` and `selectIdleDeadline` (backed by `src/gateway/native-frame.mjs`, `src/gateway/native-idle.mjs`, and `src/gateway/native-stream-buffer.mjs`). Runs a bounded native turn with no continuation retries (optional single stale-blob refresh on non-continuation turns) and no tool execution; supports owner/session-bound continuation deltas with Full Replay fallback, monotonic UTF-8 prefix verification, idle/post-complete/post-tool-error deadline priority, tool-call fence splitting, structured output validation, and passive quota capture.
@@ -71,7 +72,7 @@ src/gateway/app.mjs             (HTTP routes, AdmissionQueue, AccountPool, Conti
 | Route Group | Endpoints | Handled By |
 | :--- | :--- | :--- |
 | Health & Readiness | `GET /health`, `GET /ready` | `src/gateway/app.mjs`, `http-utils.mjs` |
-| OpenAI Text & Tools | `GET /v1/models`, `POST /v1/chat/completions`, `POST /v1/responses` | `app.mjs`, `openai-routes.mjs`, `chat-execution.mjs`, `openai-contract.mjs`, `native-provider.mjs` |
+| OpenAI Text & Tools | `GET /v1/models`, `POST /v1/chat/completions`, `POST /v1/responses` | `app.mjs`, `openai-routes.mjs`, `chat-execution.mjs`, `openai-contract.mjs`, `openai-responses-contract.mjs`, `openai-response-writers.mjs`, `native-provider.mjs` |
 | Anthropic Messages | `POST /v1/messages`, `POST /v1/messages/count_tokens` | `app.mjs`, `anthropic-routes.mjs`, `anthropic-delivery.mjs`, `chat-execution.mjs`, `anthropic-contract.mjs` |
 | Google Gemini Native (`/v1beta`) | `GET /v1beta/models`, `GET /v1beta/models/{model}`, `POST /v1beta/models/{model}:generateContent`, `POST /v1beta/models/{model}:streamGenerateContent`, `POST /v1beta/models/{model}:countTokens` | `app.mjs`, `gemini-api-routes.mjs`, `gemini-api-delivery.mjs`, `chat-execution.mjs`, `gemini-api-contract.mjs` |
 | OpenAI-Style Media | `POST /v1/images/generations`, `POST /v1/music/generations`, `POST /v1/videos/generations` | `app.mjs`, `openai-routes.mjs`, `media-execution.mjs`, `native-{image,music,video}-generation.mjs` |
@@ -87,7 +88,7 @@ src/gateway/app.mjs             (HTTP routes, AdmissionQueue, AccountPool, Conti
 | `src/tool-protocol.mjs` | Caller-owned tool policy compilation, argument validation, and streaming fence splitter. |
 | `src/prompt-tool-schema.mjs` & `src/responses-tool-namespaces.mjs` | Prompt tool limits/schema stripping and OpenAI Responses namespace normalization. |
 | `src/openai-usage.mjs` | OpenAI token usage estimation and Responses usage mapping. |
-| `src/image-input.mjs` & `src/image-url.mjs` | Multimodal image/audio/video/PDF input validation and safe web URL checks. |
+| `src/image-input.mjs` & `src/image-url.mjs` | Multimodal image/audio/video/PDF/Office (`.docx`/`.xlsx`/`.pptx`)/UTF-8 text input validation and safe web URL checks. |
 
 ---
 
@@ -142,7 +143,7 @@ src/gateway/app.mjs             (HTTP routes, AdmissionQueue, AccountPool, Conti
 
 ### Admin Console V2 / 管理後台 V2
 
-- **`src/admin-v2/`** (`index.html`, `i18n.js`, `state.js`, `demo.js`, `account-privacy.js`, `account-cards.js`, `accounts.js`, `requests.js`, `views.js`, `app.js`, `styles.css`, `logo.png`): Zero-build static SPA using native browser ES modules served by the gateway at `/admin/` (standalone offline preview via `npm run preview:admin` / `test/browser/server.mjs`). Organizes daily workflows across Accounts (compact 3-row cards in `account-cards.js`, privacy/subscription controls in `account-privacy.js`, drawer/pool orchestrator in `accounts.js`), Access/Keys, Request Explorer & redacted bug-report export (`requests.js`), and Playground/Diagnostics with EN / `zh-HK` / `zh-CN` i18n and dark/light themes.
+- **`src/admin-v2/`** (`index.html`, `i18n.js`, `state.js`, `demo.js`, `account-privacy.js`, `account-cards.js`, `accounts.js`, `requests.js`, `views.js`, `app.js`, `styles.css`, `logo.png`): Zero-build static SPA using native browser ES modules served by the gateway at `/admin/` (standalone offline preview via `npm run preview:admin` / `test/browser/server.mjs`). Organizes daily workflows across Accounts (compact 4-row cards in `account-cards.js`, History/Memory/Watermark privacy & subscription controls in `account-privacy.js`, drawer/pool orchestrator in `accounts.js`), Access/Keys, Request Explorer & redacted bug-report export (`requests.js`), and Playground/Diagnostics with EN / `zh-HK` / `zh-CN` i18n and dark/light themes.
 
 ---
 
@@ -157,8 +158,8 @@ Standalone zero-dependency stdio MCP server, Gateway Mode client, and Antigravit
 | `cli.js`, `server.js` | CLI entry (`serve`, `login`/`status`/`quota`/`proxy`/`antigravity-routing`) & stdio JSON-RPC server (`DEFAULT_MAX_CONCURRENT_REQUESTS = 8`). |
 | `tools.js`, `tools-definitions.js` | Top-level MCP tool coordinator, route/gateway client helpers, tool definitions, and public exports. |
 | `tools-chat.js`, `tools-media.js`, `tools-account.js` | Dedicated handlers for chat/search/YouTube (`ask_gemini`, `gemini_search`, `gemini_youtube`), media (`gemini_generate_{image,music,video}`), and account/quota (`gemini_quota`, `gemini_account`). |
-| `tools-attachments.js` | Local image, audio, video, and PDF attachment validation, MIME detection, and payload limits. |
-| `tools-privacy.js`, `tools-conversations.js`, `tools-antigravity.js`, `tools-account-ui.js` | App-only UI actions for Gemini History/Memory CAS toggles, Clear ALL conversations, Antigravity Gateway/Direct Bridge routing, and the MCP App action dispatcher. |
+| `tools-attachments.js` | Unified `files`, `images`, and `documents` attachment validation (image, audio, video, PDF, Office `.docx`/`.xlsx`/`.pptx`, UTF-8 text/code), MIME detection, and payload limits. |
+| `tools-privacy.js`, `tools-conversations.js`, `tools-antigravity.js`, `tools-account-ui.js` | App-only UI actions for Gemini History/Memory/Watermark (`field 185`) CAS toggles, Clear ALL conversations, Antigravity Gateway/Direct Bridge routing, and the MCP App action dispatcher. |
 | `account-app.js`, `account-app-{runtime,state,actions,views-antigravity,views-cards,main}.js`, `account-app-i18n.js`, `account-app-styles.js` | Interactive MCP App (`ui://gemini-app/account.html`) HTML assembler, modular client script fragments, CSS, and trilingual i18n (`en`, `zh-HK`, `zh-CN`). |
 | `direct-bridge.js`, `direct-bridge-config.js`, `direct-bridge-quota.js` | Loopback OpenAI-compatible HTTP bridge (`mcp-gemini-app proxy`, default `127.0.0.1:49690`) for Direct OAuth Antigravity routing, with `0600` atomic bridge config (`direct-bridge.json`), bearer auth, `/health` probing, and RAM-only per-mode quota cooldown/probe controller (`direct-bridge-quota.js`). |
 | `direct-bridge-supervisor.js` | In-process lifecycle supervisor for the Direct OpenAI Bridge: single-flight startup, leader/follower handoff across MCP windows, and clean shutdown without child processes. |
@@ -204,7 +205,7 @@ Standalone zero-dependency stdio MCP server, Gateway Mode client, and Antigravit
 | Task / Question | Primary File(s) |
 | :--- | :--- |
 | Add/update a model ID, alias, mode, or thinking level | `src/openai-contract.mjs` (`NATIVE_MODELS`, `MODEL_MODES`, `MODEL_ALIASES`) |
-| Adjust `/v1/chat/completions` or `/v1/responses` parsing/SSE | `src/openai-contract.mjs`, `src/gateway/app.mjs`, `src/gateway/response-delivery.mjs` |
+| Adjust `/v1/chat/completions` or `/v1/responses` parsing/SSE | `src/openai-contract.mjs`, `src/openai-responses-contract.mjs`, `src/openai-response-writers.mjs`, `src/gateway/response-delivery.mjs` |
 | Adjust Anthropic `/v1/messages` or `/v1/messages/count_tokens` parsing/SSE | `src/anthropic-contract.mjs`, `src/gateway/anthropic-routes.mjs`, `src/gateway/anthropic-delivery.mjs` |
 | Adjust Google Gemini `/v1beta/models/*` parsing, tool `Schema` conversion, or `?alt=sse`/JSON-array streaming | `src/gemini-api-contract.mjs`, `src/gateway/gemini-api-routes.mjs`, `src/gateway/gemini-api-delivery.mjs` |
 | Debug native HTTP/2 framing, keepalive PING, or `ProcessQuery` wire | `src/gateway/native-transport.mjs`, `native-wire/robin-current.mjs` |

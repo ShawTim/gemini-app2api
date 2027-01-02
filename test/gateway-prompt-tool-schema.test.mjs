@@ -12,7 +12,8 @@ import {
   resolvePromptToolLimits,
   resolvePromptToolLimitsEnv,
 } from '../src/prompt-tool-schema.mjs';
-import { normalizeChatRequest, normalizeResponsesRequest } from '../src/openai-contract.mjs';
+import { normalizeChatRequest } from '../src/openai-contract.mjs';
+import { normalizeResponsesRequest } from '../src/openai-responses-contract.mjs';
 import { buildContinuationPlan } from '../src/gateway/continuation-cache.mjs';
 import { fixture } from './gateway-fixture.mjs';
 

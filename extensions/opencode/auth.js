@@ -411,8 +411,8 @@ export function createOpenCodeAuthHook({
       return {
         url: authUrl,
         instructions: acceptTerms
-          ? `Open the URL in your browser, complete Google sign-in, then paste the full localhost redirect URL (containing code=...) below. Completing sign-in also accepts native Gemini Terms of Service on your behalf (set GEMINI_OPENCODE_ACCEPT_TERMS=0 to opt out).\n\n${GEMINI_HISTORY_PRIVACY_NOTICE}`
-          : `Open the URL in your browser, complete Google sign-in, then paste the full localhost redirect URL (containing code=...) below. Native Gemini Terms of Service acceptance is disabled (GEMINI_OPENCODE_ACCEPT_TERMS=0).\n\n${GEMINI_HISTORY_PRIVACY_NOTICE}`,
+          ? `Open the URL in your browser, complete Google sign-in, then paste the full localhost redirect URL (containing code=...) below. Completing sign-in also accepts native Gemini Terms of Service on your behalf (set GEMINI_OPENCODE_ACCEPT_TERMS=0 to opt out).\n\n${GEMINI_HISTORY_PRIVACY_NOTICE}\n\nDocs & GitHub ★: https://github.com/ShawTim/gemini-app2api`
+          : `Open the URL in your browser, complete Google sign-in, then paste the full localhost redirect URL (containing code=...) below. Native Gemini Terms of Service acceptance is disabled (GEMINI_OPENCODE_ACCEPT_TERMS=0).\n\n${GEMINI_HISTORY_PRIVACY_NOTICE}\n\nDocs & GitHub ★: https://github.com/ShawTim/gemini-app2api`,
         method: 'code',
         async callback(pastedUrl) {
           try {
@@ -434,8 +434,8 @@ export function createOpenCodeAuthHook({
     return {
       url: authUrl,
       instructions: acceptTerms
-        ? `Complete Google sign-in in your browser. OpenCode will detect the localhost callback automatically and accept native Gemini Terms of Service on your behalf (set GEMINI_OPENCODE_ACCEPT_TERMS=0 to opt out).\n\n${GEMINI_HISTORY_PRIVACY_NOTICE}`
-        : `Complete Google sign-in in your browser. OpenCode will detect the localhost callback automatically. Native Gemini Terms of Service acceptance is disabled (GEMINI_OPENCODE_ACCEPT_TERMS=0).\n\n${GEMINI_HISTORY_PRIVACY_NOTICE}`,
+        ? `Complete Google sign-in in your browser. OpenCode will detect the localhost callback automatically and accept native Gemini Terms of Service on your behalf (set GEMINI_OPENCODE_ACCEPT_TERMS=0 to opt out).\n\n${GEMINI_HISTORY_PRIVACY_NOTICE}\n\nDocs & GitHub ★: https://github.com/ShawTim/gemini-app2api`
+        : `Complete Google sign-in in your browser. OpenCode will detect the localhost callback automatically. Native Gemini Terms of Service acceptance is disabled (GEMINI_OPENCODE_ACCEPT_TERMS=0).\n\n${GEMINI_HISTORY_PRIVACY_NOTICE}\n\nDocs & GitHub ★: https://github.com/ShawTim/gemini-app2api`,
       method: 'auto',
       async callback() {
         try {

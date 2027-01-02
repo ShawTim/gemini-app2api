@@ -18,9 +18,9 @@ import {
   fixedThinkingLevelFor,
   ignoresThinkingInput,
   normalizeChatRequest,
-  normalizeResponsesRequest,
   providerStateKey,
 } from '../src/openai-contract.mjs';
+import { normalizeResponsesRequest } from '../src/openai-responses-contract.mjs';
 import { modelStates, verifiedState } from '../src/gateway/provider-state.mjs';
 import { isVerifiedEmptyResponse } from '../src/gateway/output-recovery.mjs';
 import { automaticRecoveryKind } from '../src/gateway/automatic-recovery.mjs';

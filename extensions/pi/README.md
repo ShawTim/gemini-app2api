@@ -6,7 +6,7 @@
 
 ![Pi extension](https://raw.githubusercontent.com/ShawTim/gemini-app2api/main/docs/assets/pi-extension.jpg)
 
-Unofficial, not affiliated with Google. Use your own eligible account. The extension connects to Gemini directly over HTTP/2 in the Pi process. No gateway, background daemon, shell execution or extra npm runtime dependencies. For a multi-account pool and an OpenAI-compatible API, use [the gateway](https://github.com/ShawTim/gemini-app2api).
+Unofficial, not affiliated with Google. Use your own eligible account. The extension connects to Gemini directly over official Google OAuth 2.0 + native `node:http2` in the Pi process — no gateway, background daemon, shell execution, browser cookie/Playwright scraping, or extra npm runtime dependencies. For a multi-account pool, 4-protocol gateway, and Admin Console ([Live Demo](https://shawt.im/gemini-app2api/)), use [the main repository](https://github.com/ShawTim/gemini-app2api).
 
 ## Install and sign in
 

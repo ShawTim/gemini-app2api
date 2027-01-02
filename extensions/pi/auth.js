@@ -126,7 +126,7 @@ export function createGeminiOAuthAuth({
       interaction?.notify?.({
         type: 'auth_url',
         url: session.authorizationUrl,
-        instructions: 'Open the Google sign-in URL in a browser. If running over SSH/headless, paste the final localhost redirect URL below. Completing sign-in also accepts native Gemini Terms of Service on your behalf.',
+        instructions: 'Open the Google sign-in URL in a browser. If running over SSH/headless, paste the final localhost redirect URL below. Completing sign-in also accepts native Gemini Terms of Service on your behalf.\nDocs & GitHub ★: https://github.com/ShawTim/gemini-app2api',
       });
       const manualPromise = runManualPrompt();
       manualPromise.catch(() => {});

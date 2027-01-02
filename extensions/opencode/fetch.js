@@ -12,6 +12,7 @@ import {
   continuationProviderOptions,
   createContinuationTurn,
 } from '../../src/gateway/continuation-turn.mjs';
+import { resolvePreProgressTimeoutMs } from '../../src/gateway/native-idle.mjs';
 import { measurePromptImagePayload } from '../../src/openai-usage.mjs';
 import {
   CANONICAL_PROMPT_CHARS,
@@ -206,6 +207,7 @@ export function createOpenCodeFetch({
     let activeCanonicalModel = null;
     let activeCanonicalAuto = null;
     let activeOwner = null;
+    const turnDeadlineAt = Number.isFinite(timeoutMs) && timeoutMs > 0 ? now() + timeoutMs : null;
 
     const isCommitted = () => {
       const commitState = getOutputCommitState();
@@ -397,6 +399,14 @@ export function createOpenCodeFetch({
         const resolvedClientInstanceId =
           activeRt?.clientInstanceId ??
           (typeof getClientInstanceId === 'function' ? getClientInstanceId() : null);
+        const attemptTimeoutMs =
+          attempts === 0 || turnDeadlineAt === null
+            ? timeoutMs
+            : Math.max(1, Math.min(timeoutMs, turnDeadlineAt - now()));
+        const preProgressTimeoutMs = resolvePreProgressTimeoutMs(attemptTimeoutMs, {
+          attempt: attempts,
+          allowRetry: true,
+        });
         const provider = new NativeDirectProvider(
           { getValidAccessToken: async () => currentToken },
           {
@@ -406,7 +416,7 @@ export function createOpenCodeFetch({
             ...(resolvedClientInstanceId ? { clientInstanceId: resolvedClientInstanceId } : {}),
             modelAlias: payload.model,
             allowAutoModel: isAuto,
-            timeoutMs,
+            timeoutMs: attemptTimeoutMs,
           },
         );
 
@@ -457,7 +467,8 @@ export function createOpenCodeFetch({
                     recoveryCode,
                     recoveryReason,
                     getOutputCommitState,
-                    timeoutMs,
+                    timeoutMs: attemptTimeoutMs,
+                    ...(preProgressTimeoutMs !== null ? { preProgressTimeoutMs } : {}),
                     ...continuationProviderOptions(wireOptions),
                   });
                   recordTurnConversation(turnResult);
@@ -483,7 +494,8 @@ export function createOpenCodeFetch({
                 recoveryCode,
                 recoveryReason,
                 getOutputCommitState,
-                timeoutMs,
+                timeoutMs: attemptTimeoutMs,
+                ...(preProgressTimeoutMs !== null ? { preProgressTimeoutMs } : {}),
               });
               recordTurnConversation(result);
             } catch (dispatchErr) {
@@ -523,7 +535,8 @@ export function createOpenCodeFetch({
             }
             const kind = automaticRecoveryKind(err, payload.model, { allowAutoModel: isAuto });
             const maxRetries = maxAutomaticRecoveryRetries(kind, effectiveMaxRecoveryRetries);
-            if (kind && kind !== 'quota' && attempts < maxRetries) {
+            const hasHeadroom = turnDeadlineAt === null || turnDeadlineAt - now() > 1_000;
+            if (kind && kind !== 'quota' && attempts < maxRetries && hasHeadroom) {
               attempts++;
               recoveryCode = err.code;
               recoveryReason = err.toolProtocolReason ?? err.nativeEvidence?.toolProtocolReason ?? null;

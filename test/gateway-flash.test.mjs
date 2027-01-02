@@ -3,7 +3,8 @@
 // Provider fixtures are synthetic; this is not live entitlement evidence.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NATIVE_MODELS, MODEL_MODES, normalizeChatRequest, normalizeResponsesRequest } from '../src/openai-contract.mjs';
+import { NATIVE_MODELS, MODEL_MODES, normalizeChatRequest } from '../src/openai-contract.mjs';
+import { normalizeResponsesRequest } from '../src/openai-responses-contract.mjs';
 import { safeAccountError } from '../src/gateway/native-evidence.mjs';
 import { safeQuota } from '../src/gateway/quota.mjs';
 import { modelStates, verifiedState } from '../src/gateway/provider-state.mjs';

@@ -4,11 +4,11 @@
 
 # Gemini App2API
 
-**1 Google Gemini subscription → 4-protocol coding gateway & all-in-one multimodal generation hub (Image · Music · Video · PDF).**
+**1 Google Gemini subscription → 4-protocol coding gateway & all-in-one multimodal generation hub (Image · Music · Video · PDF & Office).**
 
-Self-hosted **4-protocol Node.js gateway** (`/v1/*`, `/v1/messages`, `/v1beta/models/*`, `/mcp`) + **6 zero-server native plugins/CLI** over direct Google OAuth HTTP/2. Zero runtime dependencies, verified Gemini 4 model attribution (`gemini-neon`, `gemini-carbon`, `gemini-helium`, `gemini-auto`), multi-account failover, `1014` RAM prefix cache, and native **Nano Banana** image gen/edit, **Lyria 3.5** music, **Veo** MP4/GIF video & image-to-video, and parallel PDF/audio/video reading.
+Self-hosted **4-protocol Node.js gateway** (`/v1/*`, `/v1/messages`, `/v1beta/models/*`, `/mcp`) + **6 zero-server native plugins/CLI** over **official Google OAuth 2.0 + native `node:http2`** (`0` runtime npm dependencies — **not** Playwright, Puppeteer, a Chrome extension, or browser cookie/Keychain scraping). Verified Gemini 4 model attribution (`gemini-neon`, `gemini-carbon`, `gemini-helium`, `gemini-auto`), multi-account priority/failover pool, `1014` RAM prefix cache, and native **Nano Banana** image gen/edit, **Lyria 3.5** music, **Veo** MP4/GIF video & image-to-video, Media Watermark lock-off, and parallel PDF/Office (`.docx`/`.xlsx`/`.pptx`)/text/audio/video reading.
 
-[![Live Interactive Demo](https://img.shields.io/badge/Live%20Demo-Admin%20V2%20Console-0A84FF?style=for-the-badge)](https://shawtim.github.io/gemini-app2api/)
+[![Live Interactive Demo](https://img.shields.io/badge/Live%20Demo-Admin%20V2%20Console-0A84FF?style=for-the-badge)](https://shawt.im/gemini-app2api/)
 [![CI](https://github.com/ShawTim/gemini-app2api/actions/workflows/ci.yml/badge.svg)](https://github.com/ShawTim/gemini-app2api/actions/workflows/ci.yml)
 [![GitHub Stars](https://img.shields.io/github/stars/ShawTim/gemini-app2api?style=social)](https://github.com/ShawTim/gemini-app2api)
 ![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22.0.0-339933?logo=nodedotjs&logoColor=white)
@@ -16,14 +16,14 @@ Self-hosted **4-protocol Node.js gateway** (`/v1/*`, `/v1/messages`, `/v1beta/mo
 [![License: MIT](https://img.shields.io/badge/license-MIT-64748B)](LICENSE)
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ShawTim)
 
-**English** · [繁體中文](README.zh.md) · [简体中文](README.zh-CN.md) · [**Live Demo**](https://shawtim.github.io/gemini-app2api/) · [Quick Start](#quick-start) · [Multimodal Hub](#multimodal-hub) · [Connect Client](#connect-your-client) · [Account Privacy](#account-privacy) · [Models & Quota](#quota-consumption) · [API Reference](docs/API_SUPPORT.md) · [Operations](docs/OPERATIONS.md)
+**English** · [繁體中文](README.zh.md) · [简体中文](README.zh-CN.md) · [**Live Demo**](https://shawt.im/gemini-app2api/) · [Quick Start](#quick-start) · [Multimodal Hub](#multimodal-hub) · [Connect Client](#connect-your-client) · [Account Privacy](#account-privacy) · [Models & Quota](#quota-consumption) · [API Reference](docs/API_SUPPORT.md) · [Operations](docs/OPERATIONS.md)
 
 </div>
 
-[![Gemini App2API Operations Console — Dark Theme (Click to open Live Interactive Demo)](docs/assets/admin-v2-demo-dark-desktop.png)](https://shawtim.github.io/gemini-app2api/)
+[![Gemini App2API Operations Console — Dark Theme (Click to open Live Interactive Demo)](docs/assets/admin-v2-demo-dark-desktop.png)](https://shawt.im/gemini-app2api/)
 
 <p align="center">
-  <a href="https://shawtim.github.io/gemini-app2api/"><strong>Open Live Interactive Admin V2 Demo (no install, 100% client-side synthetic data) ↗</strong></a>
+  <a href="https://shawt.im/gemini-app2api/"><strong>Open Live Interactive Admin V2 Demo (no install, 100% client-side synthetic data) ↗</strong></a>
 </p>
 
 > [!IMPORTANT]
@@ -77,9 +77,9 @@ claude mcp add gemini-app -- npx -y mcp-gemini-app
 |---|---|---|---|
 | **Antigravity (`agy-gemini-app`)** | `agy plugin install https://github.com/ShawTim/gemini-app2api/tree/main/extensions/antigravity` *(local: `agy plugin install ./extensions/antigravity`)* | One-click **Sign in with Google** in **Gemini App Bridge** panel · Tool Routing & **Worker Subagent (`ask_gemini`)** toggles · One-click Gateway Mode routing | [Guide](extensions/antigravity/README.md) · [MCP Runtime](extensions/mcp/README.md) |
 | **Pi / GooeyPi** | `pi install npm:pi-gemini-app` | `/login gemini-app` · `/gemini-quota` | [npm](https://www.npmjs.com/package/pi-gemini-app) · [Pi Packages](https://pi.dev/packages/pi-gemini-app?name=pi-gemini-app) · [Guide](extensions/pi/README.md) |
-| **OpenClaw** | `openclaw plugins install openclaw-gemini-app` *(or `npm:openclaw-gemini-app`)* | `openclaw models auth login --provider gemini-app` · `/usage` | [npm](https://www.npmjs.com/package/openclaw-gemini-app) · [ClawHub](https://clawhub.ai/shawtim/plugins/openclaw-gemini-app) · [Guide](extensions/openclaw/README.md) |
+| **OpenClaw** | `openclaw plugins install openclaw-gemini-app` *(or `npm:openclaw-gemini-app`)* | `openclaw models auth login --provider gemini-app` · `/usage` | [npm](https://www.npmjs.com/package/openclaw-gemini-app) · [ClawHub](https://clawhub.ai/shawtim/plugins/gemini-app) · [Guide](extensions/openclaw/README.md) |
 | **OpenCode & Magpie** | OpenCode V2: `opencode plugin add opencode-gemini-app` · Magpie: `magpie plugin add opencode-gemini-app` | OpenCode: `/connect` (`gemini-app`) · Magpie: `magpie plugin login gemini-app` or UI Sign in | [npm](https://www.npmjs.com/package/opencode-gemini-app) · [Magpie](https://usemagpie.ai/p/opencode-gemini-app) · [Guide](extensions/opencode/README.md) |
-| **Standalone MCP & Local Proxy** | MCP (stdio): `npx -y mcp-gemini-app` · Local OpenAI proxy (no `git clone`): `npx -y mcp-gemini-app proxy` | `npx -y mcp-gemini-app login` · `quota` · trilingual MCP App UI (`gemini_account`) · `gemini_generate_{image,music,video}` | [npm](https://www.npmjs.com/package/mcp-gemini-app) · [Guide](extensions/mcp/README.md) |
+| **Standalone MCP & Local Proxy** | MCP (stdio): `npx -y mcp-gemini-app` · Local OpenAI proxy (no `git clone`): `npx -y mcp-gemini-app proxy` | `npx -y mcp-gemini-app login` · `quota` · trilingual MCP App UI (`gemini_account`) · `gemini_generate_{image,music,video}` | [npm](https://www.npmjs.com/package/mcp-gemini-app) · [Glama](https://glama.ai/mcp/servers/@ShawTim/gemini-app2api) · [Guide](extensions/mcp/README.md) |
 | **Standalone CLI** | `npm i -g gemini-app-cli` *(or `npx -y gemini-app-cli ask "..."`)* | `gemini-app login` · `ask` · `search` · `image` · `music` · `video` · `--schema` · `--tools readonly` | [npm](https://www.npmjs.com/package/gemini-app-cli) · [Guide](extensions/cli/README.md) · [SKILL](extensions/cli/SKILL.md) |
 
 All 6 standalone extensions run over direct single-account Google OAuth HTTP/2 with zero external runtime dependencies (`15s` PING keepalives, `HTTPS_PROXY` support, 256 tools, parallel multimodal image & PDF uploads, automatic Free-tier `gemini-auto` routing). `npx -y mcp-gemini-app proxy` also spins up an instant single-account loopback OpenAI endpoint without cloning the repository.
@@ -302,6 +302,7 @@ Empirical `GetUsageInfo` observations on Gemini AI Pro accounts (`neon_pro_polic
 | [Completion Contract (`docs/COMPLETION_CONTRACT.md`)](docs/COMPLETION_CONTRACT.md) | Partial-output preservation, zero-output `GENERATION_FAILED`, agent loop safety |
 | [Account Lifecycle (`docs/ACCOUNT_LIFECYCLE.md`)](docs/ACCOUNT_LIFECYCLE.md) · [Limits (`docs/LOCKS_AND_LIMITS.md`)](docs/LOCKS_AND_LIMITS.md) | OAuth, ToS consent, quota telemetry, concurrency & payload bounds |
 | [Testing (`docs/CURRENT_CONTRACT_TESTS.md`)](docs/CURRENT_CONTRACT_TESTS.md) · [Security (`SECURITY.md`)](SECURITY.md) · [Changelog (`CHANGELOG.md`)](CHANGELOG.md) | Offline E2E suites, security model, release history |
+| **Engineering Deep Dives (`shawt.im/notes/`)** | [Zero-Dependency HTTP/2 LLM Gateway](https://shawt.im/notes/zero-dependency-http2-llm-gateway/) · [Streaming Tool Calls & 4-Protocol Translation](https://shawt.im/notes/streaming-tool-calls-and-four-protocol-translation/) · [Prefix Caching, Quota Control & Upstream Drift](https://shawt.im/notes/prefix-caching-quota-control-and-upstream-drift/) |
 
 ---
 

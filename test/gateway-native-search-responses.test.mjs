@@ -6,9 +6,9 @@ import {
 } from "../native-wire/protobuf.mjs";
 import {
   normalizeChatRequest,
-  normalizeResponsesRequest,
   buildCanonicalPrompt,
 } from "../src/openai-contract.mjs";
+import { normalizeResponsesRequest } from "../src/openai-responses-contract.mjs";
 import {
   str,
   citationMsg,

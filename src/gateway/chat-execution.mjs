@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import * as protocol from "../native-provider.mjs";
+import { normalizeResponsesRequest } from "../openai-responses-contract.mjs";
 import {
   CANONICAL_PROMPT_CHARS,
   CANONICAL_IMAGE_COUNT,
@@ -91,7 +92,7 @@ export function createChatExecutor({
       });
     }
     return route === "responses"
-      ? protocol.normalizeResponsesRequest(body, { ...shared, includePrompts: false }).body
+      ? normalizeResponsesRequest(body, { ...shared, includePrompts: false }).body
       : protocol.normalizeChatRequest(body, shared);
   };
 

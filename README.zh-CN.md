@@ -4,11 +4,11 @@
 
 # Gemini App2API
 
-**1 个 Google Gemini 订阅账户 → 四协议编码网关＋一站式多模态生成中心（生图 · 音乐 · 视频 · PDF）。**
+**1 个 Google Gemini 订阅账户 → 四协议编码网关＋一站式多模态生成中心（生图 · 音乐 · 视频 · PDF 与 Office）。**
 
-自托管 **纯 Node.js 四协议网关**（`/v1/*`、`/v1/messages`、`/v1beta/models/*`、`/mcp`）＋ **6 个免服务器原生插件／CLI**，通过标准 Google OAuth 直连原生 HTTP/2。零运行时依赖、经校验的 Gemini 4 模型归因（`gemini-neon`、`gemini-carbon`、`gemini-helium`、`gemini-auto`）、多账户池化与自动容错、`1014` 纯内存前缀缓存，并内置 **Nano Banana** 生图／改图、**Lyria 3.5** 音乐、**Veo** MP4/GIF 视频及图生片与并发 PDF／音频／视频阅读。
+自托管 **纯 Node.js 四协议网关**（`/v1/*`、`/v1/messages`、`/v1beta/models/*`、`/mcp`）＋ **6 个免服务器原生插件／CLI**，通过**官方 Google OAuth 2.0 直连原生 `node:http2`**（`0` 运行时依赖——**绝非** Playwright／Puppeteer 浏览器自动化、Chrome 扩展或 Cookie／钥匙串爬虫）。经校验的 Gemini 4 模型归因（`gemini-neon`、`gemini-carbon`、`gemini-helium`、`gemini-auto`）、多账户优先级路由与自动容错、`1014` 纯内存前缀缓存，并内置 **Nano Banana** 生图／改图、**Lyria 3.5** 音乐、**Veo** MP4/GIF 视频及图生片、媒体水印一键锁定关闭，以及并发 PDF／Office（`.docx`/`.xlsx`/`.pptx`）／文本／音频／视频阅读。
 
-[![在线交互演示](https://img.shields.io/badge/Live%20Demo-%E5%9C%A8%E7%BA%BF%E4%BA%A4%E4%BA%92%E7%AE%A1%E7%90%86%E5%8F%B0-0A84FF?style=for-the-badge)](https://shawtim.github.io/gemini-app2api/)
+[![在线交互演示](https://img.shields.io/badge/Live%20Demo-%E5%9C%A8%E7%BA%BF%E4%BA%A4%E4%BA%92%E7%AE%A1%E7%90%86%E5%8F%B0-0A84FF?style=for-the-badge)](https://shawt.im/gemini-app2api/)
 [![CI](https://github.com/ShawTim/gemini-app2api/actions/workflows/ci.yml/badge.svg)](https://github.com/ShawTim/gemini-app2api/actions/workflows/ci.yml)
 [![GitHub Stars](https://img.shields.io/github/stars/ShawTim/gemini-app2api?style=social)](https://github.com/ShawTim/gemini-app2api)
 ![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22.0.0-339933?logo=nodedotjs&logoColor=white)
@@ -16,14 +16,14 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-64748B)](LICENSE)
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ShawTim)
 
-[English](README.md) · [繁體中文](README.zh.md) · **简体中文** · [**在线演示**](https://shawtim.github.io/gemini-app2api/) · [快速开始](#quick-start) · [多模态中心](#multimodal-hub) · [连接客户端](#connect-your-client) · [账户隐私](#account-privacy) · [模型与配额](#quota-consumption) · [API 参考](docs/API_SUPPORT.md) · [运维指南](docs/OPERATIONS.md)
+[English](README.md) · [繁體中文](README.zh.md) · **简体中文** · [**在线演示**](https://shawt.im/gemini-app2api/) · [快速开始](#quick-start) · [多模态中心](#multimodal-hub) · [连接客户端](#connect-your-client) · [账户隐私](#account-privacy) · [模型与配额](#quota-consumption) · [API 参考](docs/API_SUPPORT.md) · [运维指南](docs/OPERATIONS.md)
 
 </div>
 
-[![Gemini App2API 运维管理台 —— 深色主题（点击打开在线交互演示）](docs/assets/admin-v2-demo-dark-desktop.png)](https://shawtim.github.io/gemini-app2api/)
+[![Gemini App2API 运维管理台 —— 深色主题（点击打开在线交互演示）](docs/assets/admin-v2-demo-dark-desktop.png)](https://shawt.im/gemini-app2api/)
 
 <p align="center">
-  <a href="https://shawtim.github.io/gemini-app2api/"><strong>立即体验在线交互版 Admin V2 管理台（免安装、100% 纯前端合成演示数据）↗</strong></a>
+  <a href="https://shawt.im/gemini-app2api/"><strong>立即体验在线交互版 Admin V2 管理台（免安装、100% 纯前端合成演示数据）↗</strong></a>
 </p>
 
 > [!IMPORTANT]
@@ -77,9 +77,9 @@ claude mcp add gemini-app -- npx -y mcp-gemini-app
 |---|---|---|---|
 | **Antigravity（`agy-gemini-app`）** | `agy plugin install https://github.com/ShawTim/gemini-app2api/tree/main/extensions/antigravity` *（本地：`agy plugin install ./extensions/antigravity`）* | **Gemini App Bridge** 面板一键 **Sign in with Google** · Tool Routing 与 **Worker 子代理（`ask_gemini`）** 开关 · 一键 Gateway 模式模型路由 | [说明](extensions/antigravity/README.md) · [MCP 核心](extensions/mcp/README.md) |
 | **Pi / GooeyPi** | `pi install npm:pi-gemini-app` | `/login gemini-app` · `/gemini-quota` | [npm](https://www.npmjs.com/package/pi-gemini-app) · [Pi Packages](https://pi.dev/packages/pi-gemini-app?name=pi-gemini-app) · [说明](extensions/pi/README.md) |
-| **OpenClaw** | `openclaw plugins install openclaw-gemini-app` *（或 `npm:openclaw-gemini-app`）* | `openclaw models auth login --provider gemini-app` · `/usage` | [npm](https://www.npmjs.com/package/openclaw-gemini-app) · [ClawHub](https://clawhub.ai/shawtim/plugins/openclaw-gemini-app) · [说明](extensions/openclaw/README.md) |
+| **OpenClaw** | `openclaw plugins install openclaw-gemini-app` *（或 `npm:openclaw-gemini-app`）* | `openclaw models auth login --provider gemini-app` · `/usage` | [npm](https://www.npmjs.com/package/openclaw-gemini-app) · [ClawHub](https://clawhub.ai/shawtim/plugins/gemini-app) · [说明](extensions/openclaw/README.md) |
 | **OpenCode 与 Magpie** | OpenCode V2：`opencode plugin add opencode-gemini-app` · Magpie：`magpie plugin add opencode-gemini-app` | OpenCode：`/connect`（`gemini-app`）· Magpie：`magpie plugin login gemini-app` 或 UI 登录 | [npm](https://www.npmjs.com/package/opencode-gemini-app) · [Magpie](https://usemagpie.ai/p/opencode-gemini-app) · [说明](extensions/opencode/README.md) |
-| **独立 MCP 与本地 Proxy** | MCP（stdio）：`npx -y mcp-gemini-app` · 本地 OpenAI 桥接（免 `git clone`）：`npx -y mcp-gemini-app proxy` | `npx -y mcp-gemini-app login` · `quota` · 三语 MCP App 面板（`gemini_account`）· `gemini_generate_{image,music,video}` | [npm](https://www.npmjs.com/package/mcp-gemini-app) · [说明](extensions/mcp/README.md) |
+| **独立 MCP 与本地 Proxy** | MCP（stdio）：`npx -y mcp-gemini-app` · 本地 OpenAI 桥接（免 `git clone`）：`npx -y mcp-gemini-app proxy` | `npx -y mcp-gemini-app login` · `quota` · 三语 MCP App 面板（`gemini_account`）· `gemini_generate_{image,music,video}` | [npm](https://www.npmjs.com/package/mcp-gemini-app) · [Glama](https://glama.ai/mcp/servers/@ShawTim/gemini-app2api) · [说明](extensions/mcp/README.md) |
 | **独立 CLI** | `npm i -g gemini-app-cli` *（或 `npx -y gemini-app-cli ask "..."`）* | `gemini-app login` · `ask` · `search` · `image` · `music` · `video` · `--schema` · `--tools readonly` | [npm](https://www.npmjs.com/package/gemini-app-cli) · [说明](extensions/cli/README.md) · [SKILL](extensions/cli/SKILL.md) |
 
 全部 6 个独立扩展均以单账户 Google OAuth 直连原生 HTTP/2，零第三方运行时依赖（支持 `15s` PING 保活、`HTTPS_PROXY`、256 工具声明、并发多图与 PDF 上传、免费账户自动切换 `gemini-auto`）。运行 `npx -y mcp-gemini-app proxy` 也可免 `git clone` 即时启动单账户本地 OpenAI 端点。
@@ -302,6 +302,7 @@ Gemini AI Pro 账户实测 `GetUsageInfo` 参考数据（`neon_pro_policy`，非
 | [完成与失败语义（`docs/COMPLETION_CONTRACT.md`）](docs/COMPLETION_CONTRACT.md) | 部分输出保留、零输出 `GENERATION_FAILED` 与 Agent 循环安全 |
 | [账户生命周期（`docs/ACCOUNT_LIFECYCLE.md`）](docs/ACCOUNT_LIFECYCLE.md) · [限额与锁定（`docs/LOCKS_AND_LIMITS.md`）](docs/LOCKS_AND_LIMITS.md) | OAuth、ToS 条款、配额遥测、并发与负载边界 |
 | [测试契约（`docs/CURRENT_CONTRACT_TESTS.md`）](docs/CURRENT_CONTRACT_TESTS.md) · [安全性（`SECURITY.md`）](SECURITY.md) · [更新日志（`CHANGELOG.md`）](CHANGELOG.md) | 离线 E2E 测试集、安全模型与版本历史 |
+| **工程架构深度解析（`shawt.im/notes/`）** | [Zero-Dependency HTTP/2 LLM Gateway](https://shawt.im/notes/zero-dependency-http2-llm-gateway/) · [Streaming Tool Calls & 4-Protocol Translation](https://shawt.im/notes/streaming-tool-calls-and-four-protocol-translation/) · [Prefix Caching, Quota Control & Upstream Drift](https://shawt.im/notes/prefix-caching-quota-control-and-upstream-drift/) |
 
 ---
 
