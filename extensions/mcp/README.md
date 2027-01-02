@@ -5,7 +5,7 @@
 # mcp-gemini-app
 
 [![npm](https://img.shields.io/npm/v/mcp-gemini-app?logo=npm&label=mcp-gemini-app)](https://www.npmjs.com/package/mcp-gemini-app)
-[![Glama MCP](https://img.shields.io/badge/Glama-MCP%20Server-7C3AED)](https://glama.ai/mcp/servers/@ShawTim/gemini-app2api)
+[![Glama MCP](https://glama.ai/mcp/servers/ShawTim/gemini-app2api/badges/score.svg)](https://glama.ai/mcp/servers/ShawTim/gemini-app2api)
 [![GitHub Stars](https://img.shields.io/github/stars/ShawTim/gemini-app2api?style=social)](https://github.com/ShawTim/gemini-app2api)
 
 > Part of **[gemini-app2api](https://github.com/ShawTim/gemini-app2api)** — need multi-account pooling, automatic failover, or a trilingual Admin Console? Star & see the [main repository](https://github.com/ShawTim/gemini-app2api) and [Live Demo](https://shawt.im/gemini-app2api/).
