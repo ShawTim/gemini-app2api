@@ -7,6 +7,7 @@ import { StateStore, parseNativeYoutubeEnv, fault } from "../src/gateway/state.m
 import { loadLocalEnvironment } from "../src/gateway/environment.mjs";
 import { jsonRpcError } from "../src/gateway/mcp-core.mjs";
 import { runCliLogin } from "../src/gateway/cli-login.mjs";
+import { formatGatewayClientEnv } from "../src/gateway/cli-env.mjs";
 const [rawCommand, ...args] = process.argv.slice(2);
 const command =
   rawCommand === undefined
@@ -139,6 +140,8 @@ try {
       process.off("SIGINT", onSignal);
       process.off("SIGTERM", onSignal);
     }
+  } else if (command === "env") {
+    console.log(formatGatewayClientEnv(args, { env: process.env }));
   } else if (command === "reset-admin") {
     throw fault("ADMIN_PASSWORD_MANAGED_BY_ENV", 409);
   } else if (command === "status") {
@@ -335,6 +338,7 @@ try {
   gemini-app2api login          Print Google OAuth URL; paste redirect URL (use --url ORIGIN from another host or docker exec inside container)
   gemini-app2api import-profile Optional: override OAuth client profile JSON on stdin (server stopped)
   gemini-app2api status         Readiness only; never invokes a model
+  gemini-app2api env [claude|codex|openai|gemini] [--url ORIGIN]  Print shell export snippet (zero file mutation, no secret output)
   gemini-app2api mcp            Stdio MCP bridge to the local gateway's POST /mcp endpoint
   gemini-app2api create-key LABEL  Print a new API key ONCE (server stopped)
   gemini-app2api native-youtube [on|off|default|status]  Inspect or set Native YouTube toggle (mutations require server stopped)

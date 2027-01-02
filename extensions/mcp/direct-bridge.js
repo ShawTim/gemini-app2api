@@ -7,6 +7,8 @@ import {
   FREE_TIER_MODELS,
   MODEL_SPECS,
   NATIVE_MODELS,
+  buildOpenAiModelDescriptor,
+  canonicalModel,
   freeTierEffectiveModel,
   ignoresThinkingInput,
   normalizeChatRequest,
@@ -850,20 +852,34 @@ export function createDirectOpenAiBridge({
         });
       }
 
-      if (pathname === '/v1/models' && req.method === 'GET') {
+      if ((pathname === '/v1/models' || pathname.startsWith('/v1/models/')) && req.method === 'GET') {
         const st = authManager.status();
         const confirmedTier = st.subscriptionRpc === 'GetUserStatus' ? st.subscriptionTier || 'unknown' : 'unknown';
         const routableModels = resolveDirectBridgeModels(confirmedTier);
-        return sendJson(res, 200, {
-          object: 'list',
-          data: routableModels.map((id) => ({
-            id,
-            object: 'model',
-            created: 0,
-            owned_by: 'gemini-app2api',
-            ...(MODEL_SPECS[id]?.advertiseContextWindow ? { context_window: MODEL_SPECS[id].contextWindow } : {}),
-          })),
-        });
+        if (pathname === '/v1/models') {
+          return sendJson(res, 200, {
+            object: 'list',
+            data: routableModels.map((id) => buildOpenAiModelDescriptor(id, { ownedBy: 'gemini-app2api' })),
+          });
+        }
+        const rest = pathname.slice('/v1/models/'.length);
+        if (!rest || rest.includes('/')) {
+          return sendOpenAiError(res, 404, 'NOT_FOUND', 'Not found', 'invalid_request_error');
+        }
+        let rawId;
+        try {
+          rawId = decodeURIComponent(rest);
+        } catch {
+          return sendOpenAiError(res, 404, 'MODEL_NOT_FOUND', 'Requested model does not exist.', 'invalid_request_error');
+        }
+        if (!rawId || rawId.includes('/')) {
+          return sendOpenAiError(res, 404, 'NOT_FOUND', 'Not found', 'invalid_request_error');
+        }
+        const resolvedId = canonicalModel(rawId);
+        if (!routableModels.includes(resolvedId)) {
+          return sendOpenAiError(res, 404, 'MODEL_NOT_FOUND', 'Requested model does not exist.', 'invalid_request_error');
+        }
+        return sendJson(res, 200, buildOpenAiModelDescriptor(resolvedId, { ownedBy: 'gemini-app2api' }));
       }
 
       if (pathname === '/v1/chat/completions' && req.method === 'POST') {

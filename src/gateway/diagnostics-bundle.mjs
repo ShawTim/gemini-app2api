@@ -10,6 +10,7 @@ const SAFE_KNOWN_PATHS = new Set([
   '/v1/messages/count_tokens',
   '/v1/models',
   '/v1/images/generations',
+  '/v1/images/edits',
   '/v1/music/generations',
   '/v1/videos/generations',
   '/v1beta/models',
@@ -18,7 +19,8 @@ const SAFE_KNOWN_PATHS = new Set([
   '/v1beta/models:countTokens',
   '/mcp',
 ]);
-const GEMINI_MODEL_ENDPOINT_RE = /^\/v1beta\/models\/[^/:?#]+(?::(generateContent|streamGenerateContent|countTokens))?$/;
+const GEMINI_MODEL_ENDPOINT_RE = /^\/v1(?:beta)?\/models\/[^/:?#]+(?::(generateContent|streamGenerateContent|countTokens))?$/;
+const OPENAI_MODEL_DETAIL_RE = /^\/v1\/models\/[^/:?#]+$/;
 
 function safeCode(value) {
   return typeof value === 'string' && CODE_RE.test(value) ? value : null;
@@ -34,6 +36,7 @@ function safePath(value) {
   if (typeof value !== 'string' || !value) return null;
   const clean = value.split(/[?#]/, 1)[0];
   if (SAFE_KNOWN_PATHS.has(clean)) return clean;
+  if (OPENAI_MODEL_DETAIL_RE.test(clean)) return '/v1/models';
   const geminiMatch = GEMINI_MODEL_ENDPOINT_RE.exec(clean);
   if (geminiMatch) {
     return geminiMatch[1] ? `/v1beta/models:${geminiMatch[1]}` : '/v1beta/models';

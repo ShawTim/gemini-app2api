@@ -1,5 +1,5 @@
 /** Single-source native Gemini App (Nano Banana) image generation & editing runner.
- * Used by both Gateway POST /v1/images/generations (+ /mcp) and standalone mcp-gemini-app.
+ * Used by both Gateway POST /v1/images/{generations,edits} (+ /mcp) and standalone mcp-gemini-app.
  * Uses temporaryChat: true (no visible chat history), strict origin allowlist,
  * redirect: 'error' (never leaks OAuth Bearer token), separated generation vs download
  * retry boundaries, and bounded magic-byte validation.
@@ -13,107 +13,62 @@ import {
 import { decodeGeneratedImagesDetailed, imageDownloadTicket } from '../../native-wire/robin-assets.mjs';
 import {
   decodeImageBytes,
-  decodeImageDataUrl,
-  MAX_TOTAL_IMAGE_BYTES,
   SUPPORTED_IMAGE_MIMES,
 } from '../image-input.mjs';
-import { PROMPT_MAX_BYTES, canonicalModel } from '../openai-contract.mjs';
 import { fault } from './oauth-client-defaults.mjs';
 import { openDirectTurn as defaultOpenDirectTurn } from './native-transport.mjs';
 import { uploadNativeImages as defaultUploadNativeImages, resolveNativeImageAttachments } from './image-upload.mjs';
 import {
-  autoMediaModel, checkMediaTools,
+  checkMediaTools,
   consumeNativeMediaTurn,
   DEFAULT_MEDIA_POST_COMPLETE_GRACE_MS,
   DEFAULT_MEDIA_POST_ASSET_IDLE_MS,
 } from './native-media-turn.mjs';
 import { fetchWithProxy } from './outbound-proxy.mjs';
 import { sanitizeUpstreamMessage } from './native-evidence.mjs';
+import {
+  MAX_IMAGE_GEN_PROMPT_BYTES,
+  MAX_IMAGE_GEN_REFERENCE_IMAGES,
+  MAX_GENERATED_IMAGE_BYTES,
+  MAX_HTTP_MCP_INLINE_IMAGE_BYTES,
+  DEFAULT_IMAGE_GEN_TIMEOUT_MS,
+  DEFAULT_GENERATED_IMAGE_DOWNLOAD_TIMEOUT_MS,
+  IMAGE_GEN_ASPECT_RATIOS,
+  OPENAI_IMAGE_SIZE_TO_ASPECT,
+  IMAGE_GEN_QUALITY_INPUTS,
+  normalizeImageQuality,
+  resolveImageQualityRouting,
+  IMAGE_GEN_MODEL_SPECS,
+  SUPPORTED_IMAGE_GEN_MODELS,
+  OPENAI_IMAGE_MODEL_ALIASES,
+  resolveImageGenModelSpec,
+  normalizeReferenceImages,
+  buildImageGenerationPrompt,
+  validateOpenAiImageAdvisoryOptions,
+  normalizeImageGenerationRequest,
+} from './native-image-contract.mjs';
 
-export const MAX_IMAGE_GEN_PROMPT_BYTES = 32 * 1024;
-export const MAX_IMAGE_GEN_REFERENCE_IMAGES = 10;
-export const MAX_GENERATED_IMAGE_BYTES = 20 * 1024 * 1024;
-export const MAX_HTTP_MCP_INLINE_IMAGE_BYTES = 10 * 1024 * 1024;
-export const DEFAULT_IMAGE_GEN_TIMEOUT_MS = 180_000;
-export const DEFAULT_GENERATED_IMAGE_DOWNLOAD_TIMEOUT_MS = 30_000;
-
-export const IMAGE_GEN_ASPECT_RATIOS = Object.freeze([
-  '1:1',
-  '16:9',
-  '9:16',
-  '4:3',
-  '3:4',
-  '3:2',
-  '2:3',
-  '4:5',
-  '5:4',
-  '21:9',
-]);
-
-export const OPENAI_IMAGE_SIZE_TO_ASPECT = Object.freeze({
-  '1024x1024': '1:1',
-  '1536x1024': '3:2',
-  '1024x1536': '2:3',
-  '1792x1024': '16:9',
-  '1024x1792': '9:16',
-  auto: null,
-});
-
-const IMAGE_GEN_QUALITY_ALIASES = Object.freeze({
-  auto: 'auto',
-  high: 'high',
-  hd: 'high',
-  standard: 'standard',
-});
-export const IMAGE_GEN_QUALITY_INPUTS = Object.freeze(Object.keys(IMAGE_GEN_QUALITY_ALIASES));
-
-export function normalizeImageQuality(raw, { allowNull = true } = {}) {
-  if (raw === undefined) return 'auto';
-  if (raw === null) {
-    if (allowNull) return 'auto';
-    reject('INVALID_IMAGE_QUALITY', `Unsupported \`quality\`. Supported: ${IMAGE_GEN_QUALITY_INPUTS.join(', ')}.`);
-  }
-  if (typeof raw !== 'string') {
-    reject('INVALID_IMAGE_QUALITY', `Unsupported \`quality\`. Supported: ${IMAGE_GEN_QUALITY_INPUTS.join(', ')}.`);
-  }
-  const key = raw.trim().toLowerCase();
-  if (!key || !Object.hasOwn(IMAGE_GEN_QUALITY_ALIASES, key)) {
-    reject('INVALID_IMAGE_QUALITY', `Unsupported \`quality\`. Supported: ${IMAGE_GEN_QUALITY_INPUTS.join(', ')}.`);
-  }
-  return IMAGE_GEN_QUALITY_ALIASES[key];
-}
-
-export function resolveImageQualityRouting(quality = 'auto') {
-  if (quality === 'high') {
-    return {
-      requireConfirmedHighResImageTier: true,
-      preferTierOrder: 'high_first',
-      routingLabel: 'confirmed_high_res',
-    };
-  }
-  if (quality === 'standard') {
-    return {
-      requireConfirmedHighResImageTier: false,
-      preferTierOrder: 'standard_first',
-      routingLabel: 'standard_first',
-    };
-  }
-  return {
-    requireConfirmedHighResImageTier: false,
-    preferTierOrder: 'high_first',
-    routingLabel: 'high_first',
-  };
-}
-
-export const IMAGE_GEN_MODEL_SPECS = Object.freeze({
-  'nano-banana': autoMediaModel('nano-banana', 'gemini-helium'),
-  'nano-banana-3': autoMediaModel('nano-banana-3', 'gemini-helium'),
-  'gemini-helium': autoMediaModel('gemini-helium', 'gemini-helium'),
-  'gemini-neon': autoMediaModel('gemini-neon', 'gemini-neon'),
-  'gemini-auto': autoMediaModel('gemini-auto', 'gemini-auto'),
-});
-
-export const SUPPORTED_IMAGE_GEN_MODELS = Object.freeze(Object.keys(IMAGE_GEN_MODEL_SPECS));
+export {
+  MAX_IMAGE_GEN_PROMPT_BYTES,
+  MAX_IMAGE_GEN_REFERENCE_IMAGES,
+  MAX_GENERATED_IMAGE_BYTES,
+  MAX_HTTP_MCP_INLINE_IMAGE_BYTES,
+  DEFAULT_IMAGE_GEN_TIMEOUT_MS,
+  DEFAULT_GENERATED_IMAGE_DOWNLOAD_TIMEOUT_MS,
+  IMAGE_GEN_ASPECT_RATIOS,
+  OPENAI_IMAGE_SIZE_TO_ASPECT,
+  IMAGE_GEN_QUALITY_INPUTS,
+  normalizeImageQuality,
+  resolveImageQualityRouting,
+  IMAGE_GEN_MODEL_SPECS,
+  SUPPORTED_IMAGE_GEN_MODELS,
+  OPENAI_IMAGE_MODEL_ALIASES,
+  resolveImageGenModelSpec,
+  normalizeReferenceImages,
+  buildImageGenerationPrompt,
+  validateOpenAiImageAdvisoryOptions,
+  normalizeImageGenerationRequest,
+};
 
 const GENERATED_IMAGE_PATH_RE = /^\/gg-dl\/[A-Za-z0-9_-]{16,1024}(?:=[A-Za-z0-9_-]{1,32})?$/;
 const GENERATED_THUMBNAIL_PATH_RE = /^\/(?:gg-dl|gg)\/[A-Za-z0-9_-]{16,1024}(?:=[A-Za-z0-9_-]{1,32})?$/;
@@ -153,158 +108,6 @@ const STALE_BLOB_REJECTION_CODES = new Set([
   'NATIVE_PRECONDITION_REQUIRED',
   'NATIVE_TURN_FAILED',
 ]);
-
-export function resolveImageGenModelSpec(rawModel = 'nano-banana', { allowAutoModel = false } = {}) {
-  const supported = allowAutoModel
-    ? SUPPORTED_IMAGE_GEN_MODELS
-    : SUPPORTED_IMAGE_GEN_MODELS.filter((id) => id !== 'gemini-auto');
-  if (typeof rawModel !== 'string' || !rawModel.trim()) {
-    reject('UNSUPPORTED_MODEL', `Unsupported image generation model. Supported: ${supported.join(', ')}`);
-  }
-  const key = canonicalModel(rawModel.trim().toLowerCase());
-  if (!Object.hasOwn(IMAGE_GEN_MODEL_SPECS, key) || (key === 'gemini-auto' && !allowAutoModel)) {
-    reject('UNSUPPORTED_MODEL', `Unsupported image generation model "${rawModel}". Supported: ${supported.join(', ')}`);
-  }
-  return IMAGE_GEN_MODEL_SPECS[key];
-}
-
-export function normalizeReferenceImages(rawImages, maxReferenceImages, { mediaLabel = 'image editing' } = {}) {
-  if (rawImages === undefined || rawImages === null) return [];
-  if (!Array.isArray(rawImages)) {
-    reject('INVALID_IMAGE_INPUT', '`images` must be an array of reference images.');
-  }
-  if (rawImages.length > maxReferenceImages) {
-    reject('IMAGE_COUNT_EXCEEDED', `At most ${maxReferenceImages} reference images are supported for ${mediaLabel}.`, 413);
-  }
-  let totalBytes = 0;
-  const decoded = [];
-  for (const item of rawImages) {
-    let img;
-    if (typeof item === 'string') {
-      img = decodeImageDataUrl(item.trim());
-    } else if (isPlainObject(item) && Buffer.isBuffer(item.data) && typeof item.mimeType === 'string') {
-      img = decodeImageBytes(item.data, item.mimeType);
-    } else if (isPlainObject(item) && typeof item.url === 'string') {
-      img = decodeImageDataUrl(item.url.trim());
-    } else {
-      reject('INVALID_IMAGE_INPUT', 'Each reference image must be a data:image/... URL or decoded image buffer.');
-    }
-    totalBytes += img.data.length;
-    if (totalBytes > MAX_TOTAL_IMAGE_BYTES) {
-      reject('IMAGES_TOO_LARGE', 'Total reference image bytes exceed the request limit.', 413);
-    }
-    decoded.push({ data: img.data, mimeType: img.mimeType, width: img.width, height: img.height });
-  }
-  return decoded;
-}
-
-export function buildImageGenerationPrompt(prompt, { aspectRatio = null, hasReferenceImages = false } = {}) {
-  const lead = hasReferenceImages
-    ? 'Generate a new edited image based on the attached reference image(s) and this instruction:'
-    : 'Generate an image matching this description:';
-  const ratioLine = aspectRatio ? `\n\nAspect ratio: ${aspectRatio}.` : '';
-  return `${lead}\n\n${prompt}${ratioLine}`;
-}
-
-export function normalizeImageGenerationRequest(
-  body,
-  {
-    maxReferenceImages = MAX_IMAGE_GEN_REFERENCE_IMAGES,
-    maxPromptBytes = MAX_IMAGE_GEN_PROMPT_BYTES,
-    defaultModel = 'nano-banana',
-    allowAutoModel = false,
-    allowNullQuality = true,
-  } = {},
-) {
-  if (!isPlainObject(body)) {
-    reject('INVALID_REQUEST_BODY', 'Request body must be a JSON object.');
-  }
-  const effectivePromptLimit =
-    Number.isSafeInteger(maxPromptBytes) && maxPromptBytes > 0
-      ? Math.min(maxPromptBytes, MAX_IMAGE_GEN_PROMPT_BYTES)
-      : MAX_IMAGE_GEN_PROMPT_BYTES;
-  const rawPrompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
-  if (!rawPrompt) {
-    reject('INVALID_PROMPT', '`prompt` must be a non-empty string.');
-  }
-  if (!rawPrompt.isWellFormed() || Buffer.byteLength(rawPrompt, 'utf8') > effectivePromptLimit) {
-    reject('PROMPT_TOO_LARGE', `\`prompt\` must be valid UTF-8 and at most ${effectivePromptLimit} bytes.`, 413);
-  }
-
-  const modelSpec = resolveImageGenModelSpec(body.model === undefined ? defaultModel : body.model, { allowAutoModel });
-
-  if (body.n !== undefined && body.n !== null) {
-    if (typeof body.n !== 'number' || !Number.isInteger(body.n) || body.n !== 1) {
-      reject('UNSUPPORTED_IMAGE_COUNT', 'Only `n: 1` is supported per image generation request.');
-    }
-  }
-
-  const responseFormat = body.response_format === undefined || body.response_format === null
-    ? 'b64_json'
-    : body.response_format;
-  if (typeof responseFormat !== 'string') {
-    reject('INVALID_RESPONSE_FORMAT', '`response_format` must be "b64_json".');
-  }
-  if (responseFormat === 'url') {
-    reject(
-      'UNSUPPORTED_RESPONSE_FORMAT',
-      'Only `response_format: "b64_json"` is supported because upstream Google image URLs require OAuth authentication and expire.',
-    );
-  }
-  if (responseFormat !== 'b64_json') {
-    reject('INVALID_RESPONSE_FORMAT', 'Unsupported `response_format`; expected "b64_json".');
-  }
-
-  let sizeAspect = null;
-  if (body.size !== undefined && body.size !== null && body.size !== '') {
-    if (typeof body.size !== 'string' || !Object.hasOwn(OPENAI_IMAGE_SIZE_TO_ASPECT, body.size.trim().toLowerCase())) {
-      reject(
-        'INVALID_IMAGE_SIZE',
-        `Unsupported \`size\`. Supported: ${Object.keys(OPENAI_IMAGE_SIZE_TO_ASPECT).join(', ')} (or use \`aspect_ratio\`).`,
-      );
-    }
-    sizeAspect = OPENAI_IMAGE_SIZE_TO_ASPECT[body.size.trim().toLowerCase()];
-  }
-
-  let explicitAspect = null;
-  if (body.aspect_ratio !== undefined && body.aspect_ratio !== null && body.aspect_ratio !== '') {
-    if (typeof body.aspect_ratio !== 'string' || !IMAGE_GEN_ASPECT_RATIOS.includes(body.aspect_ratio.trim())) {
-      reject(
-        'INVALID_ASPECT_RATIO',
-        `Unsupported \`aspect_ratio\`. Supported: ${IMAGE_GEN_ASPECT_RATIOS.join(', ')}.`,
-      );
-    }
-    explicitAspect = body.aspect_ratio.trim();
-  }
-
-  if (sizeAspect && explicitAspect && sizeAspect !== explicitAspect) {
-    reject('CONFLICTING_ASPECT_RATIO', `\`size\` (${body.size}) conflicts with \`aspect_ratio\` (${explicitAspect}).`);
-  }
-
-  const quality = normalizeImageQuality(body.quality, { allowNull: allowNullQuality });
-
-  const aspectRatio = explicitAspect || sizeAspect || null;
-  const referenceImages = normalizeReferenceImages(body.images, maxReferenceImages);
-  const effectivePrompt = buildImageGenerationPrompt(rawPrompt, {
-    aspectRatio,
-    hasReferenceImages: referenceImages.length > 0,
-  });
-  if (Buffer.byteLength(effectivePrompt, 'utf8') > PROMPT_MAX_BYTES) {
-    reject('PROMPT_TOO_LARGE', 'Encoded image generation prompt exceeds native wire input budget.', 413);
-  }
-
-  return {
-    prompt: rawPrompt,
-    effectivePrompt,
-    model: modelSpec.id,
-    modelSpec,
-    aspectRatio,
-    quality,
-    n: 1,
-    responseFormat: 'b64_json',
-    images: referenceImages,
-  };
-}
 
 export function classifyNativeTurnEnd(endEvent, { signal, mediaLabel = 'image' } = {}) {
   const labelCap = mediaLabel.charAt(0).toUpperCase() + mediaLabel.slice(1);

@@ -15,6 +15,7 @@ const {
   keys,
   requestBudget,
   validateInertOpenAIFields,
+  validateOpenAiStreamOptions,
   requestedModel,
   ignoresThinkingInput,
   compatibility,
@@ -80,13 +81,17 @@ export function normalizeResponsesRequest(payload, { allowAutoModel = false, max
   const imageLimit = resolveMaxImages(maxImages);
   const resolvedToolLimits = toolLimits === undefined ? undefined : resolvePromptToolLimits(toolLimits);
   const imageCache = createValidatedImageCache();
-  keys(payload, ['model', 'input', 'instructions', 'tools', 'tool_choice', 'thinking_level', 'reasoning_effort', 'stream', 'store', 'parallel_tool_calls', 'reasoning', 'include', 'prompt_cache_key', 'client_metadata', 'native_search', 'native_youtube', 'temperature', 'top_p', 'max_output_tokens', 'text', 'user', 'metadata', 'service_tier', 'truncation']);
+  keys(payload, ['model', 'input', 'instructions', 'tools', 'tool_choice', 'thinking_level', 'reasoning_effort', 'stream', 'stream_options', 'store', 'parallel_tool_calls', 'reasoning', 'include', 'prompt_cache_key', 'prompt_cache_retention', 'safety_identifier', 'background', 'client_metadata', 'native_search', 'native_youtube', 'temperature', 'top_p', 'max_output_tokens', 'text', 'user', 'metadata', 'service_tier', 'truncation']);
   requestBudget(payload, { maxImages: imageLimit });
   validateInertOpenAIFields(payload, { responses: true });
   const requested = requestedModel(payload);
   const ignoreEffort = typeof requested.alias === 'string' && ignoresThinkingInput(requested.alias, { nativeTool: requested.nativeTool });
   const compat = compatibility(payload, true, { ignoreEffort });
   const resolved = settings(payload, { allowAutoModel, defaultThinkingLevel });
+  validateOpenAiStreamOptions(payload.stream_options, {
+    stream: resolved.stream,
+    allowIncludeUsage: false,
+  });
   const response_format = normalizeResponsesText(payload.text);
   const messages = [];
   if (payload.instructions !== undefined && payload.instructions !== null) messages.push({ role: 'system', content: text(payload.instructions) });

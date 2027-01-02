@@ -291,15 +291,17 @@ function quotaRefreshBlockReason(a) {
   return '';
 }
 
-const GEMINI_MODEL_PATH_RE = /^\/v1beta\/models\/[^/:?#]+(?::(generateContent|streamGenerateContent|countTokens))?$/;
+const GEMINI_MODEL_PATH_RE = /^\/v1(?:beta)?\/models\/[^/:?#]+(?::(generateContent|streamGenerateContent|countTokens))?$/;
+const OPENAI_MODEL_DETAIL_PATH_RE = /^\/v1\/models\/[^/:?#]+$/;
 function normalizeKnownRequestPath(rawPath) {
   if (typeof rawPath !== 'string') return '';
   const clean = rawPath.split(/[?#]/, 1)[0];
+  if (OPENAI_MODEL_DETAIL_PATH_RE.test(clean)) return '/v1/models';
   const match = GEMINI_MODEL_PATH_RE.exec(clean);
   if (!match) return clean;
   return match[1] ? `/v1beta/models:${match[1]}` : '/v1beta/models';
 }
-const NORMAL_REQUEST_PATHS = ['/v1/chat/completions', '/v1/responses', '/v1/messages', '/v1beta/models:generateContent', '/v1beta/models:streamGenerateContent', '/v1/images/generations', '/v1/music/generations', '/v1/videos/generations', '/mcp'];
+const NORMAL_REQUEST_PATHS = ['/v1/chat/completions', '/v1/responses', '/v1/messages', '/v1beta/models:generateContent', '/v1beta/models:streamGenerateContent', '/v1/images/generations', '/v1/images/edits', '/v1/music/generations', '/v1/videos/generations', '/mcp'];
 const KNOWN_REQUEST_PATHS = ['/v1/models', '/v1beta/models', ...NORMAL_REQUEST_PATHS, '/v1/messages/count_tokens', '/v1beta/models:countTokens'];
 const isNormalRequest = r => NORMAL_REQUEST_PATHS.includes(normalizeKnownRequestPath(r?.path));
 function modelEvidence(accounts = []) {

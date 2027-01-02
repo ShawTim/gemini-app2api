@@ -271,9 +271,7 @@ export function effectiveVideoGenMaxRefs(settings) {
   return opMax !== undefined ? Math.min(opMax, MAX_VIDEO_GEN_REFERENCE_IMAGES) : MAX_VIDEO_GEN_REFERENCE_IMAGES;
 }
 
-export async function readJson(req, limit, { distinguishNonObject = false, budget = null } = {}) {
-  if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] ?? ""))
-    throw fault("JSON_CONTENT_TYPE_REQUIRED", 415);
+export async function readRawBody(req, limit, { budget = null } = {}) {
   const chunks = [];
   let length = 0;
   for await (const chunk of req) {
@@ -288,12 +286,17 @@ export async function readJson(req, limit, { distinguishNonObject = false, budge
     }
     chunks.push(chunk);
   }
+  return Buffer.concat(chunks, length);
+}
+
+export async function readJson(req, limit, { distinguishNonObject = false, budget = null } = {}) {
+  if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] ?? ""))
+    throw fault("JSON_CONTENT_TYPE_REQUIRED", 415);
+  const raw = await readRawBody(req, limit, { budget });
   let text;
   let value;
   try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(
-      Buffer.concat(chunks),
-    );
+    text = new TextDecoder("utf-8", { fatal: true }).decode(raw);
     value = JSON.parse(text);
   } catch {
     throw fault("INVALID_JSON");
@@ -302,8 +305,8 @@ export async function readJson(req, limit, { distinguishNonObject = false, budge
     throw fault(distinguishNonObject ? "INVALID_REQUEST" : "INVALID_JSON");
   }
   // An operator-facing byte limit must compare UTF-8 bytes, otherwise non-ASCII input
-  // is undercounted by up to 3x. `length` is the raw received body byte count.
-  Object.defineProperty(value, "__promptBytes", { value: length, enumerable: false });
+  // is undercounted by up to 3x. `raw.length` is the raw received body byte count.
+  Object.defineProperty(value, "__promptBytes", { value: raw.length, enumerable: false });
   return value;
 }
 
@@ -495,11 +498,19 @@ export function writeAnthropicErrorResponse(res, error) {
   else res.end();
 }
 
-export function isGeminiApiPath(rawUrl) {
+export function isGeminiV1ModelActionPath(pathname, method = "POST") {
+  if (method !== "POST") return false;
+  if (typeof pathname !== "string" || !pathname.startsWith("/v1/models/")) return false;
+  const rest = pathname.slice("/v1/models/".length);
+  const colon = rest.indexOf(":");
+  return colon > 0 && colon < rest.length - 1 && !rest.includes("/");
+}
+
+export function isGeminiApiPath(rawUrl, method = "POST") {
   if (typeof rawUrl !== "string") return false;
   const cut = rawUrl.search(/[?#]/);
   const pathname = cut >= 0 ? rawUrl.slice(0, cut) : rawUrl;
-  return pathname === "/v1beta" || pathname.startsWith("/v1beta/");
+  return pathname === "/v1beta" || pathname.startsWith("/v1beta/") || isGeminiV1ModelActionPath(pathname, method);
 }
 
 export function geminiErrorStatus(error, status) {

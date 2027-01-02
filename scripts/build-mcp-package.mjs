@@ -97,6 +97,7 @@ export const ALLOWED_MCP_RUNTIME_FILES = Object.freeze([
   'src/gateway/native-frame.mjs',
   'src/gateway/native-idle.mjs',
   'src/gateway/native-media-turn.mjs',
+  'src/gateway/native-image-contract.mjs',
   'src/gateway/native-image-generation.mjs',
   'src/gateway/native-music-generation.mjs',
   'src/gateway/native-video-generation.mjs',

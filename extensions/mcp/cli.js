@@ -42,6 +42,7 @@ Usage:
   mcp-gemini-app antigravity-routing disable [--force]  Restore Antigravity config.json and disable Gateway routing
   mcp-gemini-app proxy [--port <n>]                 Run lightweight loopback OpenAI bridge using Direct OAuth
   mcp-gemini-app proxy status                       Check if the local Direct OAuth bridge is running
+  mcp-gemini-app setup [claude|codex|gemini|cursor|antigravity|all]  Print zero-mutation client setup commands
   mcp-gemini-app --version       Print version
   mcp-gemini-app --help          Show this help
 
@@ -747,6 +748,99 @@ export async function runMcpCli(
       process.off('SIGTERM', onSignal);
       await supervisor.dispose();
     }
+    return 0;
+  }
+
+  if (command === 'setup') {
+    const validTargets = new Set(['all', 'claude', 'codex', 'gemini', 'cursor', 'antigravity']);
+    let target = 'all';
+    let targetSet = false;
+    let rawProfile = null;
+    let enableYoutube = false;
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (arg === '--enable-youtube') {
+        enableYoutube = true;
+        continue;
+      }
+      if (arg === '--profile') {
+        const next = args[++i];
+        if (!next || next.startsWith('-')) {
+          stderr.write('Missing value for `--profile` in `mcp-gemini-app setup`.\n');
+          return 2;
+        }
+        rawProfile = next;
+        continue;
+      }
+      if (arg.startsWith('--profile=')) {
+        rawProfile = arg.slice('--profile='.length);
+        if (!rawProfile) {
+          stderr.write('Missing value for `--profile` in `mcp-gemini-app setup`.\n');
+          return 2;
+        }
+        continue;
+      }
+      if (arg.startsWith('-') || targetSet || !validTargets.has(arg.toLowerCase())) {
+        stderr.write(
+          `Unknown argument for \`mcp-gemini-app setup\`: ${arg}\nSupported targets: claude, codex, gemini, cursor, antigravity, all\n`,
+        );
+        return 2;
+      }
+      target = arg.toLowerCase();
+      targetSet = true;
+    }
+    let normalizedProfile = 'default';
+    if (rawProfile !== null) {
+      try {
+        normalizedProfile = normalizeSettingsProfile(rawProfile);
+      } catch (err) {
+        stderr.write(`${err?.message || 'Invalid `--profile` name.'}\n`);
+        return 2;
+      }
+    }
+    const npxArgs = [
+      '-y',
+      'mcp-gemini-app',
+      ...(normalizedProfile !== 'default' ? ['--profile', normalizedProfile] : []),
+      ...(enableYoutube ? ['--enable-youtube'] : []),
+    ];
+    const shellCmd = `npx ${npxArgs.join(' ')}`;
+    const sections = {
+      claude: `# Claude Code\nclaude mcp add --scope user gemini-app -- ${shellCmd}`,
+      codex: `# Codex CLI\ncodex mcp add gemini-app -- ${shellCmd}`,
+      gemini: `# Gemini CLI\ngemini mcp add --scope user gemini-app ${shellCmd}`,
+      cursor: `# Cursor / Windsurf (~/.cursor/mcp.json)\n${JSON.stringify(
+        { mcpServers: { 'gemini-app': { command: 'npx', args: npxArgs } } },
+        null,
+        2,
+      )}`,
+      antigravity: [
+        '# Antigravity (Direct Local Bridge)',
+        '# Step 1 — Sign in & start the foreground bridge in Terminal 1:',
+        'npx -y mcp-gemini-app login',
+        'npx -y mcp-gemini-app proxy',
+        '# Step 2 — In Terminal 2 (while proxy is running), enable Antigravity routing:',
+        'npx -y mcp-gemini-app antigravity-routing enable --direct',
+      ].join('\n'),
+    };
+    const output =
+      target === 'all'
+        ? [
+            '# 1. Sign in once (opens Google OAuth in your browser):',
+            'npx -y mcp-gemini-app login',
+            '',
+            sections.claude,
+            '',
+            sections.codex,
+            '',
+            sections.gemini,
+            '',
+            sections.cursor,
+            '',
+            sections.antigravity,
+          ].join('\n')
+        : sections[target];
+    stdout.write(output + '\n');
     return 0;
   }
 

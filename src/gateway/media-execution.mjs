@@ -278,7 +278,13 @@ export function createMediaExecutor({
     req,
     res,
     body,
-    { owner = "api", mcp = false, signal: outerSignal = null, normalized: preNormalized = null } = {},
+    {
+      owner = "api",
+      mcp = false,
+      signal: outerSignal = null,
+      normalized: preNormalized = null,
+      httpPath = "/v1/images/generations",
+    } = {},
   ) {
     if (state.isClosing()) throw fault("SERVER_SHUTDOWN", 503);
     const settings = store.settings();
@@ -295,7 +301,7 @@ export function createMediaExecutor({
       owner,
       mcp,
       signal: outerSignal,
-      httpPath: "/v1/images/generations",
+      httpPath,
       mediaLabel: "image",
       model: normalized.model,
       routingModel: normalized.modelSpec.routingModel,

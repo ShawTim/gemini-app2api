@@ -38,10 +38,19 @@ export function assertAllowedGeminiQuery(url, { allowPaging = false, allowAlt = 
 
 export function parseGeminiModelEndpoint(pathname) {
   if (pathname === "/v1beta/models") return { kind: "list", rawModel: null, action: null };
-  if (!pathname.startsWith("/v1beta/models/")) return null;
-  const rest = pathname.slice("/v1beta/models/".length);
+  let rest = null;
+  let requireAction = false;
+  if (pathname.startsWith("/v1beta/models/")) {
+    rest = pathname.slice("/v1beta/models/".length);
+  } else if (pathname.startsWith("/v1/models/")) {
+    rest = pathname.slice("/v1/models/".length);
+    requireAction = true;
+  } else {
+    return null;
+  }
   if (!rest) return null;
   const colonIdx = rest.indexOf(":");
+  if (requireAction && colonIdx <= 0) return null;
   const modelPart = colonIdx >= 0 ? rest.slice(0, colonIdx) : rest;
   const action = colonIdx >= 0 ? rest.slice(colonIdx + 1) : null;
   if (!modelPart || (action !== null && (!action || action.includes("/") || action.includes(":")))) return null;

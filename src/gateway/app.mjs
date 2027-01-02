@@ -60,6 +60,7 @@ import {
   isAnthropicMessagesPath,
   writeAnthropicErrorResponse,
   isGeminiApiPath,
+  isGeminiV1ModelActionPath,
   writeGeminiErrorResponse,
 } from "./http-utils.mjs";
 import { createChatExecutor } from "./chat-execution.mjs";
@@ -615,7 +616,7 @@ export function createGateway({
       if (p.startsWith("/admin/api/")) {
         return await handleAdminRoute(req, res, { p, adminAllowedOrigins, isAdminHost, bodyBudget });
       }
-      if (p === "/v1beta/models" || p.startsWith("/v1beta/models/")) {
+      if (p === "/v1beta/models" || p.startsWith("/v1beta/models/") || isGeminiV1ModelActionPath(p, req.method)) {
         return await handleGeminiRoute(req, res, { p, url, bodyBudget });
       }
       if (p === "/v1/messages" || p.startsWith("/v1/messages/")) {
@@ -629,7 +630,7 @@ export function createGateway({
       }
       throw fault("ENDPOINT_NOT_FOUND", 404);
     } catch (error) {
-      if (isGeminiApiPath(req.url)) writeGeminiErrorResponse(res, error);
+      if (isGeminiApiPath(req.url, req.method)) writeGeminiErrorResponse(res, error);
       else if (isAnthropicMessagesPath(req.url)) writeAnthropicErrorResponse(res, error);
       else writeErrorResponse(res, error);
     } finally {

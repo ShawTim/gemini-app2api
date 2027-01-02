@@ -1,6 +1,10 @@
 // Default public OAuth desktop client configuration and lightweight error helper.
-export function fault(code, status = 400) {
-  return Object.assign(new Error(code), { code, status });
+export function fault(code, status = 400, param = null) {
+  return Object.assign(
+    new Error(code),
+    { code, status },
+    param !== null && param !== undefined ? { param } : {},
+  );
 }
 
 export const DEFAULT_OAUTH_PROFILE = Object.freeze({

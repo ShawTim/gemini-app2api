@@ -231,19 +231,45 @@ function normalizeDocumentBlock(block, { prefix = 'messages.content' } = {}) {
   fail('UNSUPPORTED_DOCUMENT_SOURCE', 400, `${prefix}.source`);
 }
 
-function normalizeAnthropicThinking(thinking, outputConfig, targetModel) {
+function normalizeAnthropicOutputConfig(outputConfig) {
   let effort;
-  let includeAnthropicThinking = false;
+  let responseFormat;
   if (outputConfig !== undefined && outputConfig !== null) {
     if (!plainObject(outputConfig)) fail('INVALID_REQUEST', 400, 'output_config');
-    keys(outputConfig, ['effort'], 'output_config');
+    keys(outputConfig, ['effort', 'format'], 'output_config');
     if (outputConfig.effort !== undefined) {
       if (typeof outputConfig.effort !== 'string' || !ANTHROPIC_EFFORTS.has(outputConfig.effort)) {
         fail('INVALID_REASONING_EFFORT', 400, 'output_config.effort');
       }
       effort = outputConfig.effort === 'max' ? 'high' : outputConfig.effort;
     }
+    if (outputConfig.format !== undefined && outputConfig.format !== null) {
+      const fmt = outputConfig.format;
+      if (!plainObject(fmt)) fail('INVALID_RESPONSE_FORMAT', 400, 'output_config.format');
+      keys(fmt, ['type', 'schema', 'name', 'description', 'strict'], 'output_config.format');
+      if (fmt.type !== 'json_schema') {
+        fail('UNSUPPORTED_PARAMETER', 400, 'output_config.format.type');
+      }
+      if (!plainObject(fmt.schema)) {
+        fail('INVALID_RESPONSE_FORMAT', 400, 'output_config.format.schema');
+      }
+      responseFormat = {
+        type: 'json_schema',
+        json_schema: {
+          name: fmt.name === undefined ? 'anthropic_structured_output' : fmt.name,
+          schema: fmt.schema,
+          ...(fmt.description !== undefined ? { description: fmt.description } : {}),
+          ...(fmt.strict !== undefined ? { strict: fmt.strict } : {}),
+        },
+      };
+    }
   }
+  return { effort, responseFormat };
+}
+
+function normalizeAnthropicThinking(thinking, parsedEffort, targetModel) {
+  let effort = parsedEffort;
+  let includeAnthropicThinking = false;
   if (thinking !== undefined && thinking !== null) {
     if (!plainObject(thinking)) fail('INVALID_THINKING_CONFIG', 400, 'thinking');
     if (thinking.type === 'disabled') {
@@ -377,7 +403,8 @@ export function normalizeAnthropicMessagesRequest(
   const { anthropicUserId } = validateAdvisoryAnthropicFields(payload, { countTokensOnly });
   const { canonicalModel: resolvedModel, responseModel } = resolveAnthropicModel(payload.model);
   const systemText = normalizeSystemPrompt(payload.system);
-  const { reasoningEffort, includeAnthropicThinking } = normalizeAnthropicThinking(payload.thinking, payload.output_config, resolvedModel);
+  const { effort: outputConfigEffort, responseFormat } = normalizeAnthropicOutputConfig(payload.output_config);
+  const { reasoningEffort, includeAnthropicThinking } = normalizeAnthropicThinking(payload.thinking, outputConfigEffort, resolvedModel);
   const { canonicalTools, canonicalChoice, parallelToolCalls } = normalizeAnthropicTools(payload.tools, payload.tool_choice);
 
   if (!Array.isArray(payload.messages) || payload.messages.length === 0) fail('MESSAGES_REQUIRED', 400, 'messages');
@@ -518,6 +545,7 @@ export function normalizeAnthropicMessagesRequest(
     ...(canonicalChoice !== undefined ? { tool_choice: canonicalChoice } : {}),
     ...(parallelToolCalls !== undefined ? { parallel_tool_calls: parallelToolCalls } : {}),
     ...(reasoningEffort !== undefined ? { reasoning_effort: reasoningEffort } : {}),
+    ...(responseFormat !== undefined ? { response_format: responseFormat } : {}),
   };
   const canonical = normalizeChatRequest(chatPayload, { allowAutoModel, maxImages, nativeSearchMaxPromptBytes, toolLimits, defaultThinkingLevel });
   Object.defineProperties(canonical, {

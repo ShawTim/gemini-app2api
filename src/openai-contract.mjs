@@ -110,6 +110,17 @@ export const MODEL_SPECS = Object.freeze({
   'gemini-helium': Object.freeze({ name: 'Gemini Helium', contextWindow: 256000, maxTokens: 16384, reasoning: true, advertiseContextWindow: true }),
   'gemini-auto': Object.freeze({ name: 'Gemini Auto', contextWindow: 128000, maxTokens: 8192, reasoning: false, advertiseContextWindow: false }),
 });
+export function buildOpenAiModelDescriptor(id, { ownedBy = 'google' } = {}) {
+  const spec = MODEL_SPECS[id];
+  return {
+    id,
+    object: 'model',
+    created: 0,
+    owned_by: ownedBy,
+    // Advisory gateway budget, not a measured upstream token limit.
+    ...(spec?.advertiseContextWindow ? { context_window: spec.contextWindow } : {}),
+  };
+}
 export function canonicalModel(model) {
   if (typeof model !== 'string') return model;
   const stripped = model.startsWith('models/') ? model.slice(7) : model;
@@ -583,6 +594,7 @@ export function buildCanonicalPrompt(body, resolvedImages, decodedImageCache, co
 const SERVICE_TIERS = new Set(['auto', 'default', 'flex', 'priority', 'scale']);
 const VERBOSITY_VALUES = new Set(['low', 'medium', 'high']);
 const TRUNCATION_VALUES = new Set(['auto', 'disabled']);
+const PROMPT_CACHE_RETENTION_VALUES = new Set(['in-memory', 'in_memory', '24h']);
 function validBoundedUtf8(value, maxBytes) {
   return typeof value === 'string' && value.isWellFormed() && Buffer.byteLength(value, 'utf8') <= maxBytes;
 }
@@ -592,6 +604,16 @@ function validBoundedChars(value, maxChars, maxBytes = maxChars * 4) {
 function validateInertOpenAIFields(payload, { responses = false } = {}) {
   if (payload.user !== undefined && payload.user !== null && !validBoundedUtf8(payload.user, 256)) {
     fail('INVALID_USER', 400, 'user');
+  }
+  if (payload.safety_identifier !== undefined && payload.safety_identifier !== null && !validBoundedUtf8(payload.safety_identifier, 256)) {
+    fail('INVALID_SAFETY_IDENTIFIER', 400, 'safety_identifier');
+  }
+  if (
+    payload.prompt_cache_retention !== undefined &&
+    payload.prompt_cache_retention !== null &&
+    (typeof payload.prompt_cache_retention !== 'string' || !PROMPT_CACHE_RETENTION_VALUES.has(payload.prompt_cache_retention))
+  ) {
+    fail('UNSUPPORTED_PARAMETER', 400, 'prompt_cache_retention');
   }
   if (payload.metadata !== undefined && payload.metadata !== null) {
     if (!plainObject(payload.metadata)) fail('INVALID_METADATA', 400, 'metadata');
@@ -605,6 +627,9 @@ function validateInertOpenAIFields(payload, { responses = false } = {}) {
   }
   if (payload.service_tier !== undefined && payload.service_tier !== null && (typeof payload.service_tier !== 'string' || !SERVICE_TIERS.has(payload.service_tier))) {
     fail('UNSUPPORTED_PARAMETER', 400, 'service_tier');
+  }
+  if (payload.background !== undefined && payload.background !== null && payload.background !== false) {
+    fail('UNSUPPORTED_PARAMETER', 400, 'background');
   }
   if (responses) {
     if (payload.truncation !== undefined && payload.truncation !== null && (typeof payload.truncation !== 'string' || !TRUNCATION_VALUES.has(payload.truncation))) {
@@ -651,11 +676,32 @@ function validateToolCallExtraContent(extraContent) {
   strippedText(sig, 'messages.tool_calls.extra_content.google.thought_signature');
 }
 
+function validateOpenAiStreamOptions(rawStreamOptions, { stream = false, allowIncludeUsage = true } = {}) {
+  if (rawStreamOptions === undefined || rawStreamOptions === null) return undefined;
+  if (!plainObject(rawStreamOptions)) fail('INVALID_STREAM_OPTIONS', 400, 'stream_options');
+  keys(rawStreamOptions, allowIncludeUsage ? ['include_usage', 'include_obfuscation'] : ['include_obfuscation'], 'stream_options');
+  if (rawStreamOptions.include_obfuscation !== undefined) {
+    if (!stream || typeof rawStreamOptions.include_obfuscation !== 'boolean') {
+      fail('INVALID_STREAM_OPTIONS', 400, 'stream_options');
+    }
+    if (rawStreamOptions.include_obfuscation === true) {
+      fail('UNSUPPORTED_PARAMETER', 400, 'stream_options.include_obfuscation');
+    }
+  }
+  if (allowIncludeUsage && rawStreamOptions.include_usage !== undefined) {
+    if (!stream || typeof rawStreamOptions.include_usage !== 'boolean') {
+      fail('INVALID_STREAM_OPTIONS', 400, 'stream_options');
+    }
+    return { include_usage: rawStreamOptions.include_usage };
+  }
+  return undefined;
+}
+
 export function normalizeChatRequest(payload, { allowAutoModel = false, maxImages = MAX_IMAGES, nativeSearchMaxPromptBytes, toolLimits = undefined, defaultThinkingLevel, _imageCache } = {}) {
   const imageLimit = resolveMaxImages(maxImages);
   const resolvedToolLimits = toolLimits === undefined ? undefined : resolvePromptToolLimits(toolLimits);
   const imageCache = _imageCache ?? createValidatedImageCache();
-  keys(payload, ['model', 'messages', 'tools', 'tool_choice', 'thinking_level', 'reasoning_effort', 'stream', 'stream_options', 'store', 'parallel_tool_calls', 'reasoning', 'include', 'prompt_cache_key', 'client_metadata', 'native_search', 'native_youtube', 'max_tokens', 'max_completion_tokens', 'temperature', 'top_p', 'presence_penalty', 'frequency_penalty', 'seed', 'logprobs', 'top_logprobs', 'response_format', 'user', 'metadata', 'stop', 'n', 'service_tier', 'logit_bias', 'verbosity', 'modalities']);
+  keys(payload, ['model', 'messages', 'tools', 'tool_choice', 'thinking_level', 'reasoning_effort', 'stream', 'stream_options', 'store', 'parallel_tool_calls', 'reasoning', 'include', 'prompt_cache_key', 'prompt_cache_retention', 'safety_identifier', 'background', 'client_metadata', 'native_search', 'native_youtube', 'max_tokens', 'max_completion_tokens', 'temperature', 'top_p', 'presence_penalty', 'frequency_penalty', 'seed', 'logprobs', 'top_logprobs', 'response_format', 'user', 'metadata', 'stop', 'n', 'service_tier', 'logit_bias', 'verbosity', 'modalities']);
   requestBudget(payload, { maxImages: imageLimit });
   validateInertOpenAIFields(payload);
   const requested = requestedModel(payload);
@@ -740,14 +786,11 @@ export function normalizeChatRequest(payload, { allowAutoModel = false, maxImage
   const clonedTools = tools.length ? JSON.parse(serializedTools ?? JSON.stringify(tools)) : [];
   const body = { ...resolved, ...compat, ...(response_format ? { response_format } : {}), messages, tools: clonedTools, tool_choice: plainObject(choice) ? { type: 'function', function: { name: policy.forced } } : choice };
   if (payload[RESPONSE_TOOL_IDENTITIES]) body[RESPONSE_TOOL_IDENTITIES] = payload[RESPONSE_TOOL_IDENTITIES];
-  if (payload.stream_options !== undefined && payload.stream_options !== null) {
-    if (!plainObject(payload.stream_options)) fail('INVALID_STREAM_OPTIONS', 400, 'stream_options');
-    keys(payload.stream_options, ['include_usage'], 'stream_options');
-    if (payload.stream_options.include_usage !== undefined) {
-      if (!resolved.stream || typeof payload.stream_options.include_usage !== 'boolean') fail('INVALID_STREAM_OPTIONS', 400, 'stream_options');
-      body.stream_options = { include_usage: payload.stream_options.include_usage };
-    }
-  }
+  const validatedStreamOpts = validateOpenAiStreamOptions(payload.stream_options, {
+    stream: resolved.stream,
+    allowIncludeUsage: true,
+  });
+  if (validatedStreamOpts) body.stream_options = validatedStreamOpts;
   const built = buildCanonicalPrompt(body, undefined, imageCache, policy, imageLimit, nativeSearchMaxPromptBytes, resolvedToolLimits); // Validate budgets BEFORE any account reservation.
   body[CANONICAL_PROMPT_CHARS] = built.messages.reduce((sum, m) => sum + (typeof m?.content === 'string' ? Buffer.byteLength(m.content, 'utf8') : 0), 0);
   body[CANONICAL_IMAGE_COUNT] = built.images.filter(item => !item.kind || item.kind === 'image').length;
@@ -772,6 +815,7 @@ export const _responsesContractInternals = Object.freeze({
   keys,
   requestBudget,
   validateInertOpenAIFields,
+  validateOpenAiStreamOptions,
   requestedModel,
   ignoresThinkingInput,
   compatibility,

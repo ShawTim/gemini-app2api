@@ -45,6 +45,9 @@ npx -y gemini-app2api
 Point any of your coding agents or SDKs at the **same** local gateway (`http://127.0.0.1:18989`) using one API key:
 
 ```sh
+# Optional: print ready-to-eval shell exports for Claude Code, Codex CLI, or Gemini CLI (zero file edits)
+# eval "$(npx -y gemini-app2api env claude)"
+
 # 1) Claude Code (Anthropic /v1/messages — omit /v1 in ANTHROPIC_BASE_URL)
 ANTHROPIC_BASE_URL="http://127.0.0.1:18989" ANTHROPIC_AUTH_TOKEN="$GEMINI_GATEWAY_KEY" \
   ANTHROPIC_MODEL="gemini-neon" ANTHROPIC_DEFAULT_FAST_MODEL="gemini-helium" claude
@@ -64,7 +67,7 @@ curl -fsS http://127.0.0.1:18989/v1/chat/completions \
 Already happy with Claude Code, Codex, Cursor, or Antigravity as your main coder? Add **Nano Banana** image gen/edit, **Lyria 3.5** music, **Veo** MP4/GIF video & I2V, Google Search, and native PDF/media reading via your existing Gemini subscription in one command:
 
 ```sh
-# Sign in once, then attach to Claude Code (or any stdio MCP client)
+# Sign in once, then attach to Claude Code (or run `npx -y mcp-gemini-app setup` for Codex / Cursor / Gemini CLI recipes)
 npx -y mcp-gemini-app login
 claude mcp add gemini-app -- npx -y mcp-gemini-app
 ```
@@ -154,7 +157,7 @@ Unlike text-only API proxies, **Gemini App2API** turns your Gemini subscription 
 
 | Capability | Upstream Engine | Gateway REST API | MCP Tool | Standalone CLI |
 |---|---|---|---|---|
-| **Image Generation & Editing** | **Nano Banana** *(zero-history temp chat)* | `POST /v1/images/generations` | `gemini_generate_image` | `gemini-app image` |
+| **Image Generation & Editing** | **Nano Banana** *(zero-history temp chat)* | `POST /v1/images/generations` & `/edits` | `gemini_generate_image` | `gemini-app image` |
 | **Music Generation** | **Lyria 3.5** *(MP3 / MP4, temp chat)* | `POST /v1/music/generations` | `gemini_generate_music` | `gemini-app music` |
 | **Video & Image-to-Video** | **Veo** *(16:9 / 9:16 MP4 & GIF; auto-cleanup)* | `POST /v1/videos/generations` | `gemini_generate_video` | `gemini-app video` |
 | **Native Media Reading** | Parallel HTTP/2 *(`256` files / `20 MiB` ea)* | `/v1/*`, `/v1/messages`, `/v1beta` | `ask_gemini` | `-i` · `--pdf` · `-f` |
@@ -182,7 +185,7 @@ One gateway client API key powers **all 4 native protocols** over the same multi
 | **Streamable HTTP MCP (`/mcp`)** | `http://127.0.0.1:18989/mcp` *(toggleable in Admin **Settings**; stdio bridge via `bin/gemini-gateway mcp`)* |
 | **API Key** | Client key from **API keys** *(authenticates `Authorization: Bearer` across all 4 protocols, `x-api-key` on `/v1/messages*`, and `x-goog-api-key` or `?key=` on `/v1beta/models/*`)* |
 | **Models** | `gemini-neon` *(flagship Pro; `gemini-argon` aliases here)*, `gemini-carbon` *(Gemini 4 Carbon; eligible Google AI Pro / Ultra accounts)*, `gemini-helium` *(fast; legacy `gemini-hydrogen` aliases here)*, `gemini-auto` *(dynamic routing, zero saved history + `1014` prefix cache — Free-tier default; legacy `gemini-helium-low` and `gemini-flash-lite` silently alias here)*. Route-scoped aliases: `claude-*opus*`/`claude-*sonnet*` → `gemini-neon` & `claude-*haiku*` → `gemini-helium` on `/v1/messages*`; `gemini-*pro*` → `gemini-neon`, `gemini-*flash-lite*` → `gemini-auto`, & `gemini-*flash*` → `gemini-helium` on `/v1beta/models/*` ([reference mapping](docs/API_SUPPORT.md#reference-model-mapping-and-downstream-catalog-boundary)) |
-| **Endpoints** | `GET /v1/models` · `POST /v1/chat/completions` · `POST /v1/responses` · `POST /v1/messages` · `POST /v1/messages/count_tokens` · `GET /v1beta/models` · `POST /v1beta/models/{model}:{generateContent,streamGenerateContent,countTokens}` · `POST /v1/{images,music,videos}/generations` · `POST /mcp` ([full contract](docs/API_SUPPORT.md)) |
+| **Endpoints** | `GET /v1/models` (+ `/:id`) · `POST /v1/chat/completions` · `POST /v1/responses` · `POST /v1/messages` · `POST /v1/messages/count_tokens` · `GET /v1beta/models` · `POST /v1beta/models/{model}:{generateContent,streamGenerateContent,countTokens}` (+ `v1`) · `POST /v1/images/{generations,edits}` · `POST /v1/{music,videos}/generations` · `POST /mcp` ([full contract](docs/API_SUPPORT.md)) |
 
 <details>
 <summary><strong>More Client Recipes — Codex CLI, Streamable HTTP MCP (Claude Code / Cursor / Windsurf / VS Code), `@google/genai` SDK, Hermes Agent, VS Code Copilot BYOK, Cline / Kilo Code, CC Switch / New API / Sub2API, Cherry Studio</strong></summary>

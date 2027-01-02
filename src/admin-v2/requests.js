@@ -273,6 +273,7 @@ function requestsPage() {
     ['messages', '/v1/messages'],
     ['v1beta', '/v1beta/models'],
     ['/v1/images/generations', '/v1/images/generations'],
+    ['/v1/images/edits', '/v1/images/edits'],
     ['/v1/music/generations', '/v1/music/generations'],
     ['/v1/videos/generations', '/v1/videos/generations'],
     ['/mcp', '/mcp'],

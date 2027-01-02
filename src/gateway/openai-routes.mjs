@@ -1,3 +1,4 @@
+import { buildOpenAiModelDescriptor } from "../openai-contract.mjs";
 import * as protocol from "../native-provider.mjs";
 import { buildContinuationPlan } from "./continuation-cache.mjs";
 import { fault } from "./state.mjs";
@@ -16,6 +17,7 @@ import {
   resolveImageQualityRouting,
   MAX_IMAGE_GEN_PROMPT_BYTES,
 } from "./native-image-generation.mjs";
+import { readAndNormalizeOpenAiImageEditRequest } from "./openai-image-edits.mjs";
 import {
   normalizeMusicGenerationRequest,
   MAX_MUSIC_GEN_PROMPT_BYTES,
@@ -51,20 +53,26 @@ export function createOpenAiRouteHandler({
     if (p === "/v1/models" && req.method === "GET") {
       return json(res, {
         object: "list",
-        data: protocol.NATIVE_MODELS.map((id) => {
-          const spec = protocol.MODEL_SPECS[id];
-          return {
-            id,
-            object: "model",
-            created: 0,
-            owned_by: "google",
-            // Advisory gateway budget, not a measured upstream token limit.
-            ...(spec?.advertiseContextWindow
-              ? { context_window: spec.contextWindow }
-              : {}),
-          };
-        }),
+        data: protocol.NATIVE_MODELS.map((id) => buildOpenAiModelDescriptor(id)),
       });
+    }
+    if (req.method === "GET" && p.startsWith("/v1/models/")) {
+      const rest = p.slice("/v1/models/".length);
+      if (!rest || rest.includes("/")) throw fault("ENDPOINT_NOT_FOUND", 404);
+      let rawId;
+      try {
+        rawId = decodeURIComponent(rest);
+      } catch {
+        throw fault("MODEL_NOT_FOUND", 404, "model");
+      }
+      if (!rawId || rawId.includes("/")) throw fault("ENDPOINT_NOT_FOUND", 404);
+      const id = protocol.canonicalModel(rawId);
+      if (!protocol.NATIVE_MODELS.includes(id)) {
+        const err = fault("MODEL_NOT_FOUND", 404, "model");
+        err.publicMessage = "Requested model does not exist.";
+        throw err;
+      }
+      return json(res, buildOpenAiModelDescriptor(id));
     }
     if (
       req.method === "POST" &&
@@ -196,19 +204,7 @@ export function createOpenAiRouteHandler({
       }
       return await execute(req, res, body, { owner, route, canonical, identity, admissionGrant, continuationPlan: preContinuationPlan });
     }
-    if (req.method === "POST" && p === "/v1/images/generations") {
-      const settings = store.settings();
-      const body = await readJson(req, settings.maxBodyBytes, { budget: bodyBudget });
-      if (req.aborted || res.destroyed) return;
-      assertPromptByteLimit(body);
-      const maxPromptBytes = settings.maxPromptBytes > 0
-        ? Math.min(settings.maxPromptBytes, MAX_IMAGE_GEN_PROMPT_BYTES)
-        : MAX_IMAGE_GEN_PROMPT_BYTES;
-      const normalized = normalizeImageGenerationRequest(body, {
-        maxPromptBytes,
-        maxReferenceImages: effectiveImageGenMaxRefs(settings),
-      });
-      const result = await executeImageGeneration(req, res, body, { owner, normalized });
+    const writeOpenAiImageResult = (result, normalized) => {
       const qualityRouting = resolveImageQualityRouting(normalized.quality);
       return json(
         res,
@@ -228,8 +224,46 @@ export function createOpenAiRouteHandler({
           "X-Gemini-Image-Quality": normalized.quality,
           "X-Gemini-Image-Quality-Routing": qualityRouting.routingLabel,
           ...(result.images[0]?.downloadSource ? { "X-Gemini-Image-Download": result.images[0].downloadSource } : {}),
+          ...(normalized.ignoredParameters?.length
+            ? { "X-Gemini-Ignored-Parameters": normalized.ignoredParameters.join(",") }
+            : {}),
         },
       );
+    };
+    if (req.method === "POST" && p === "/v1/images/generations") {
+      const settings = store.settings();
+      const body = await readJson(req, settings.maxBodyBytes, { budget: bodyBudget });
+      if (req.aborted || res.destroyed) return;
+      assertPromptByteLimit(body);
+      const maxPromptBytes = settings.maxPromptBytes > 0
+        ? Math.min(settings.maxPromptBytes, MAX_IMAGE_GEN_PROMPT_BYTES)
+        : MAX_IMAGE_GEN_PROMPT_BYTES;
+      const normalized = normalizeImageGenerationRequest(body, {
+        maxPromptBytes,
+        maxReferenceImages: effectiveImageGenMaxRefs(settings),
+      });
+      const result = await executeImageGeneration(req, res, body, { owner, normalized });
+      return writeOpenAiImageResult(result, normalized);
+    }
+    if (req.method === "POST" && p === "/v1/images/edits") {
+      const settings = store.settings();
+      const maxPromptBytes = settings.maxPromptBytes > 0
+        ? Math.min(settings.maxPromptBytes, MAX_IMAGE_GEN_PROMPT_BYTES)
+        : MAX_IMAGE_GEN_PROMPT_BYTES;
+      const parsed = await readAndNormalizeOpenAiImageEditRequest(req, {
+        maxBodyBytes: settings.maxBodyBytes,
+        budget: bodyBudget,
+        assertPromptByteLimit,
+        maxPromptBytes,
+        maxReferenceImages: effectiveImageGenMaxRefs(settings),
+      });
+      if (!parsed || req.aborted || res.destroyed) return;
+      const result = await executeImageGeneration(req, res, parsed.body, {
+        owner,
+        normalized: parsed.normalized,
+        httpPath: "/v1/images/edits",
+      });
+      return writeOpenAiImageResult(result, parsed.normalized);
     }
     if (req.method === "POST" && p === "/v1/music/generations") {
       const settings = store.settings();

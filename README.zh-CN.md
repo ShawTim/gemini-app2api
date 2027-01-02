@@ -45,6 +45,9 @@ npx -y gemini-app2api
 用**同一把 API Key** 同时接入全部常用编码 Agent 与官方 SDK（`http://127.0.0.1:18989`）：
 
 ```sh
+# 可选：一键打印单次 shell export 配置（零改配置文件、零密钥输出）
+# eval "$(npx -y gemini-app2api env claude)"
+
 # 1) Claude Code（Anthropic /v1/messages —— ANTHROPIC_BASE_URL 切勿加 /v1）
 ANTHROPIC_BASE_URL="http://127.0.0.1:18989" ANTHROPIC_AUTH_TOKEN="$GEMINI_GATEWAY_KEY" \
   ANTHROPIC_MODEL="gemini-neon" ANTHROPIC_DEFAULT_FAST_MODEL="gemini-helium" claude
@@ -64,7 +67,7 @@ curl -fsS http://127.0.0.1:18989/v1/chat/completions \
 已经习惯用 Claude Code、Codex、Cursor 或 Antigravity 写代码？一行命令即可为现有工具挂上 **Nano Banana** 生图／改图、**Lyria 3.5** 音乐、**Veo** MP4/GIF 视频及图生片、Google 搜索与原生 PDF／媒体阅读：
 
 ```sh
-# 登录一次，再挂载到 Claude Code（或任意 stdio MCP 客户端）
+# 登录一次，再挂载到 Claude Code（或执行 `npx -y mcp-gemini-app setup` 打印 Codex / Cursor / Gemini CLI 命令）
 npx -y mcp-gemini-app login
 claude mcp add gemini-app -- npx -y mcp-gemini-app
 ```
@@ -154,7 +157,7 @@ export GATEWAY_ADMIN_PASSWORD && docker compose up -d --build
 
 | 能力 | 原生引擎 | 网关 REST API | MCP 工具 | 独立 CLI |
 |---|---|---|---|---|
-| **生图与改图** | **Nano Banana** *（零记录临时对话）* | `POST /v1/images/generations` | `gemini_generate_image` | `gemini-app image` |
+| **生图与改图** | **Nano Banana** *（零记录临时对话）* | `POST /v1/images/generations` & `/edits` | `gemini_generate_image` | `gemini-app image` |
 | **音乐生成** | **Lyria 3.5** *（MP3 / MP4，临时对话）* | `POST /v1/music/generations` | `gemini_generate_music` | `gemini-app music` |
 | **视频与图生片** | **Veo** *（16:9 / 9:16 MP4 & GIF；自动清理）* | `POST /v1/videos/generations` | `gemini_generate_video` | `gemini-app video` |
 | **原生多媒体阅读** | 并发 HTTP/2 *（单次 `256` 文件／单文件 `20 MiB`）* | `/v1/*`、`/v1/messages`、`/v1beta` | `ask_gemini` | `-i` · `--pdf` · `-f` |
@@ -182,7 +185,7 @@ curl -fsS http://127.0.0.1:18989/v1/videos/generations -H "Authorization: Bearer
 | **Streamable HTTP MCP（`/mcp`）** | `http://127.0.0.1:18989/mcp` *（可在后台 **设置** 一键开关；stdio 桥接可用 `bin/gemini-gateway mcp`）* |
 | **API Key** | 在后台 **API 密钥** 中创建的客户端密钥 *（同时支持全部 4 种协议的 `Authorization: Bearer`、`/v1/messages*` 的 `x-api-key`，以及 `/v1beta/models/*` 的 `x-goog-api-key` 或 `?key=`）* |
 | **模型** | `gemini-neon` *（旗舰 Pro；`gemini-argon` 自动别名为此）*、`gemini-carbon` *（Gemini 4 Carbon；符合资格的 Google AI Pro / Ultra 账户）*、`gemini-helium` *（高速；旧称 `gemini-hydrogen` 别名为此）*、`gemini-auto` *（智能动态路由、零存储历史＋`1014` 前缀缓存；Free 默认；旧 ID `gemini-helium-low` 与 `gemini-flash-lite` 静默别名为此）*。路由限定别名：`/v1/messages*` 支持 `claude-*opus*`/`claude-*sonnet*` → `gemini-neon` 及 `claude-*haiku*` → `gemini-helium`；`/v1beta/models/*` 支持 `gemini-*pro*` → `gemini-neon`、`gemini-*flash-lite*` → `gemini-auto` 及 `gemini-*flash*` → `gemini-helium`（[参考型号对照](docs/API_SUPPORT.md#reference-model-mapping-and-downstream-catalog-boundary)） |
-| **端点** | `GET /v1/models` · `POST /v1/chat/completions` · `POST /v1/responses` · `POST /v1/messages` · `POST /v1/messages/count_tokens` · `GET /v1beta/models` · `POST /v1beta/models/{model}:{generateContent,streamGenerateContent,countTokens}` · `POST /v1/{images,music,videos}/generations` · `POST /mcp`（[完整规格](docs/API_SUPPORT.md)） |
+| **端点** | `GET /v1/models`（+ `/:id`）· `POST /v1/chat/completions` · `POST /v1/responses` · `POST /v1/messages` · `POST /v1/messages/count_tokens` · `GET /v1beta/models` · `POST /v1beta/models/{model}:{generateContent,streamGenerateContent,countTokens}`（+ `v1`）· `POST /v1/images/{generations,edits}` · `POST /v1/{music,videos}/generations` · `POST /mcp`（[完整规格](docs/API_SUPPORT.md)） |
 
 <details>
 <summary><strong>更多客户端配置模板 — Codex CLI、Streamable HTTP MCP（Claude Code / Cursor / Windsurf / VS Code）、`@google/genai` SDK、Hermes Agent、VS Code Copilot BYOK、Cline / Kilo Code、CC Switch / New API / Sub2API、Cherry Studio</strong></summary>

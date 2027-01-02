@@ -142,6 +142,57 @@ function overviewModelTelemetry() {
   );
 }
 
+function overviewPrefixCacheCard() {
+  const pc = S.overview?.prefixCache;
+  if (!pc || typeof pc !== 'object') return null;
+  const enabled = pc.enabled === true;
+  const hits = pc.hits ?? 0;
+  const misses = pc.misses ?? 0;
+  const lookups = hits + misses;
+  const hitRatePct = lookups > 0 ? Math.round((hits / lookups) * 1000) / 10 : null;
+  const actionLink = enabled
+    ? link('prefix-cache', L('Manage handles →', '管理續接游標 →', '管理续接游标 →'), { class: 'button compact quiet' })
+    : link('settings', L('Enable in Settings →', '前往設定啟用 →', '前往设置启用 →'), { class: 'button compact quiet' });
+  return panel(
+    L('1014 Prefix Cache Efficiency', '1014 前綴重用效率', '1014 前缀复用效率'),
+    L('In-memory delta continuation · Omitted prompt UTF-8 bytes vs full replay (no synthetic cost estimate)', '記憶體增量續接 · 對比完整重送所省下的提示文字 UTF-8 位元組（不作虛構金額估算）', '内存增量续接 · 对比完整重发所节省的提示文本 UTF-8 字节（不作虚构金额估算）'),
+    body(
+      el('div', { class: 'metrics', id: 'overview-prefix-cache-metrics' },
+        metric(
+          L('Hit rate', '命中率', '命中率'),
+          hitRatePct !== null ? num(hitRatePct) : L('No lookups', '尚無查詢', '暂无查询'),
+          L(`${num(hits)} hits · ${num(misses)} misses`, `${num(hits)} 命中 · ${num(misses)} 未命中`, `${num(hits)} 命中 · ${num(misses)} 未命中`),
+          'check',
+          hitRatePct !== null ? '%' : '',
+        ),
+        metric(
+          L('Prompt bytes saved', '省下提示位元組', '节省提示字节'),
+          formatBytes(pc.savedWireBytes ?? 0),
+          L(`${num(pc.seeds ?? 0)} seeded · ${num(pc.evictions ?? 0)} evicted`, `已建立 ${num(pc.seeds ?? 0)} · 已淘汰 ${num(pc.evictions ?? 0)}`, `已建立 ${num(pc.seeds ?? 0)} · 已淘汰 ${num(pc.evictions ?? 0)}`),
+          'prefix-cache',
+        ),
+        metric(
+          L('Live handles', '即時游標', '实时游标'),
+          `${num(pc.entries ?? 0)} / ${num(pc.maxEntries ?? 128)}`,
+          L(`${num(pc.available ?? 0)} idle · ${num(pc.leased ?? 0)} active`, `${num(pc.available ?? 0)} 閒置 · ${num(pc.leased ?? 0)} 使用中`, `${num(pc.available ?? 0)} 空闲 · ${num(pc.leased ?? 0)} 使用中`),
+          'sessions',
+        ),
+        metric(
+          L('Bypasses / Fallbacks', '略過 / 回退', '跳过 / 回退'),
+          `${num(pc.bypasses ?? 0)} / ${num(pc.fallbacks ?? 0)}`,
+          L('Auto/media/search bypass or full-prompt replay', 'Auto／媒體／搜尋略過或完整重送', 'Auto／媒体／搜索跳过或完整重发'),
+          'clock',
+        ),
+      ),
+    ),
+    el('div', { class: 'actions' },
+      badge(enabled ? L('Enabled', '已啟用', '已启用') : L('Disabled', '已停用', '已停用'), enabled ? 'teal' : 'amber'),
+      actionLink,
+    ),
+    { id: 'overview-prefix-cache' },
+  );
+}
+
 function overviewPage() {
   const o = S.overview, m = o.metrics, accounts = S.accounts || o.accounts, routing = localRoutingState(), evidence = modelEvidence(accounts);
   const samples = o.requests.some(r => finite(r.durationMs));
@@ -151,6 +202,7 @@ function overviewPage() {
   return [
     panel(L('Gateway', '閘道'), null, body(el('div', { class: 'overview-status', id: 'overview-status' }, badge(routing.label, routing.ready ? 'teal' : 'amber'), el('span', {}, L(`${accounts.filter(accountRoutingEligible).length} routable accounts`, `${accounts.filter(accountRoutingEligible).length} 個可路由帳戶`)), el('span', {}, L(`${m.requests} requests · ${m.errors} errors since restart`, `重啟後 ${m.requests} 個請求 · ${m.errors} 個錯誤`))), el('div', { class: 'actions', id: 'overview-protocols', style: 'margin-top:10px' }, badge('OpenAI /v1'), badge('Anthropic /v1/messages'), badge('Gemini /v1beta'), badge(mcpEndpointEnabled() ? 'MCP /mcp' : L('MCP /mcp (disabled)', 'MCP /mcp（已停用）', 'MCP /mcp（已停用）'))), el('div', { class: 'actions overview-shortcuts' }, link('playground', [icon('playground'), L('Test request', '測試請求')], { id: 'open-test-request', class: 'button primary' }), link('models', L('Client setup', '客戶端設定'), { class: 'button' }))), null, { id: 'overview-quickstart' }),
     overviewModelTelemetry(),
+    overviewPrefixCacheCard(),
     setupNeeded ? setupJourney() : fold('overview-setup', L('Client connection guide', '客戶端接入指引'), setupJourney(), false, { class: 'panel section-fold' }),
     panel(L('Recent requests', '最近請求'), null, o.requests.length ? requestsTable(o.requests.slice(0, 5)) : empty(L('No requests yet', '尚未有請求'), L('Send a test request to check the gateway.', '發送測試請求以檢查閘道。')), link('requests', L('All requests →', '全部請求 →'), { class: 'button quiet' })),
     fold('overview-accounts', L('Account usage snapshots', '帳戶用量快照'), body(table([t('account'), t('status'), L('Google quota snapshot', 'Google 配額快照')], accounts.slice(0, 5).map(a => [accountIdentity(a), accountStatus(a), quotaView(a)]), L('Account routing snapshots', '帳戶路由快照')), link('accounts', L('Manage accounts →', '管理帳戶 →'), { class: 'button quiet' })), false, { class: 'panel section-fold' }),
@@ -902,6 +954,7 @@ hooks.bottomDeck = bottomDeck;
 
 export {
   overviewModelTelemetry,
+  overviewPrefixCacheCard,
   overviewPage,
   presetSnippetText,
   bottomDeck,

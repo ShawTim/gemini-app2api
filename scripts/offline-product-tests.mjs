@@ -104,6 +104,7 @@ export const productTests = Object.freeze([
   'test/native-video-generation-gateway.test.mjs',
   'test/native-video-generation-extensions.test.mjs',
   'test/openai-contract.test.mjs',
+  'test/openai-contract-replay.test.mjs',
   'test/admin-v2-static-core.test.mjs',
   'test/admin-v2-static-views.test.mjs',
   'test/admin-v2-protocol-surface.test.mjs',
@@ -152,5 +153,6 @@ export const productTests = Object.freeze([
   'test/quota-saving-controls.test.mjs',
   'test/gateway-reliability-fixes.test.mjs',
   'test/cross-package-parity-and-demo.test.mjs',
+  'test/batch-b-features.test.mjs',
   'test/probe-scripts.test.mjs',
 ]);
