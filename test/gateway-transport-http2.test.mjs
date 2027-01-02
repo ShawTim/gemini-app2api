@@ -439,7 +439,7 @@ test("openDirectTurn flat wire framing matches reference 3-frame gRPC layout, tr
     return session;
   };
 
-  const turn = openDirectTurn("synthetic-token", { messages: [{ role: "user", content: promptText }], modeCategory: 3, thinkingLevel: 2, timeoutMs: 5000 }, { connect: fakeConnect });
+  const turn = openDirectTurn("synthetic-token", { messages: [{ role: "user", content: promptText }], modeCategory: 3, thinkingLevel: 2, requestGzip: false, timeoutMs: 5000 }, { connect: fakeConnect });
   assert.ok(Buffer.isBuffer(capturedWire));
   assert.equal(turn.getSafeStatus().requestBytes, capturedWire.length);
 
@@ -524,14 +524,17 @@ function parseRawGrpcWire(wire) {
   return frames;
 }
 
-test("opt-in requestGzip compresses >=1 KiB frames, keeps <1 KiB/incompressible frames flag 0, and aborts pre-connect (#69)", async (t) => {
-  assert.equal(GZIP_MIN_FRAME_BYTES, 1024);
-  assert.equal(resolveRequestGzip(undefined, {}), false);
+test("default-on requestGzip compresses >=4 KiB frames, keeps <4 KiB/incompressible/opt-out frames flag 0, and aborts pre-connect (#69)", async (t) => {
+  assert.equal(GZIP_MIN_FRAME_BYTES, 4096);
+  assert.equal(resolveRequestGzip(undefined, {}), true);
   assert.equal(resolveRequestGzip(undefined, { GEMINI_REQUEST_GZIP: "1" }), true);
+  assert.equal(resolveRequestGzip(undefined, { GEMINI_REQUEST_GZIP: "0" }), false);
+  assert.equal(resolveRequestGzip(undefined, { OPENCODE_GEMINI_REQUEST_GZIP: "false" }), false);
   assert.equal(resolveRequestGzip(undefined, { OPENCODE_GEMINI_REQUEST_GZIP: "true" }), true);
   assert.equal(resolveRequestGzip(undefined, { GEMINI_REQUEST_GZIP: "0", OPENCODE_GEMINI_REQUEST_GZIP: "1" }), false);
   assert.equal(resolveRequestGzip(false, { GEMINI_REQUEST_GZIP: "1" }), false);
   assert.throws(() => resolveRequestGzip("1", {}), { code: "INVALID_REQUEST_GZIP" });
+  assert.throws(() => resolveRequestGzip(undefined, { GEMINI_REQUEST_GZIP: "invalid" }), { code: "INVALID_REQUEST_GZIP" });
 
   const seen = [];
   const connect = await serverFor(t, (stream, headers) => {
@@ -558,12 +561,12 @@ test("opt-in requestGzip compresses >=1 KiB frames, keeps <1 KiB/incompressible 
     return status;
   };
 
-  const rawStatus = await runTurn(bigPrompt);
-  const gzStatus = await runTurn(bigPrompt, { requestGzip: true });
-  const smallStatus = await runTurn("tiny prompt", { requestGzip: true });
+  const rawStatus = await runTurn(bigPrompt, { requestGzip: false });
+  const gzStatus = await runTurn(bigPrompt);
+  const smallStatus = await runTurn("tiny prompt");
   const incompressibleCont = Buffer.concat([m(1, Buffer.from("cid1")), m(2, crypto.randomBytes(16000))]);
-  await runTurn("x", { requestGzip: true, clientInstanceId: "a", continuation: incompressibleCont });
-  await runTurn(bigPrompt, {}, { env: { GEMINI_REQUEST_GZIP: "1" } });
+  await runTurn("x", { clientInstanceId: "a", continuation: incompressibleCont });
+  await runTurn(bigPrompt, {}, { env: { GEMINI_REQUEST_GZIP: "0" } });
 
   assert.equal(seen[0].encoding, undefined);
   assert.deepEqual(seen[0].rawFrames.map((f) => f.flag), [0, 0, 0]);
@@ -580,9 +583,10 @@ test("opt-in requestGzip compresses >=1 KiB frames, keeps <1 KiB/incompressible 
   assert.equal(seen[2].encoding, undefined);
   assert.deepEqual(seen[2].rawFrames.map((f) => f.flag), [0, 0, 0]);
   assert.equal(smallStatus.requestBytes, seen[2].wire.length);
-  assert.equal(seen[3].encoding, undefined, "incompressible >=1 KiB payload must omit grpc-encoding");
+  assert.equal(seen[3].encoding, undefined, "incompressible >=4 KiB payload must omit grpc-encoding");
   assert.deepEqual(seen[3].rawFrames.map((f) => f.flag), [0, 0, 0]);
-  assert.equal(seen[4].encoding, "gzip");
+  assert.equal(seen[4].encoding, undefined, "GEMINI_REQUEST_GZIP=0 disables outbound gzip");
+  assert.deepEqual(seen[4].rawFrames.map((f) => f.flag), [0, 0, 0]);
 
   let abortedConnects = 0;
   const ac = new AbortController();

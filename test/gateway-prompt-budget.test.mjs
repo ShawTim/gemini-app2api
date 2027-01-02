@@ -43,11 +43,16 @@ test('actual loopback HTTP2 carries the full long prompt in both native query an
   await new Promise(r => server.listen(0, '127.0.0.1', r)); t.after(() => new Promise(r => server.close(r)));
   const turn = openDirectTurn('synthetic-only', { messages: [{ role: 'user', content: prompt }] }, { connect: () => http2.connect(`http://127.0.0.1:${server.address().port}`) });
   try { for await (const event of turn.events) if (event.type === 'end') assert.equal(event.grpcStatus, 0); } finally { turn.cancel(); }
-  assert.equal(frames.length, 3); assert.ok(received > Buffer.byteLength(prompt) * 2 && received < 16 * 1024 * 1024);
+  assert.equal(frames.length, 3); assert.ok(received > 0 && received < Buffer.byteLength(prompt), 'default requestGzip compresses >=4 KiB frames on wire while preserving full decoded payload');
   const initial = field(frames[0], 1000), generate = field(field(initial, 1001), 1);
   const query = field(field(generate, 1), 1), prefetch = field(field(frames[1], 1007), 1);
   assert.equal(hash(query), hash(prompt)); assert.equal(hash(prefetch), hash(prompt));
   assert.equal(field(field(frames[2], 1007), 2).length, 0);
+
+  frames = []; received = 0;
+  const rawTurn = openDirectTurn('synthetic-only', { messages: [{ role: 'user', content: prompt }], requestGzip: false }, { connect: () => http2.connect(`http://127.0.0.1:${server.address().port}`) });
+  try { for await (const event of rawTurn.events) if (event.type === 'end') assert.equal(event.grpcStatus, 0); } finally { rawTurn.cancel(); }
+  assert.equal(frames.length, 3); assert.ok(received > Buffer.byteLength(prompt) * 2 && received < 16 * 1024 * 1024);
 });
 
 test('long caller output reaches the provider through both real local API endpoints', async t => {

@@ -29,7 +29,7 @@ const MAX_TURN_WIRE_BYTES = 16 * 1024 * 1024;
 export const DEFAULT_HTTP2_CONNECT_TIMEOUT_MS = 10_000;
 export const CONNECT_TIMEOUT_ENV = "GEMINI_CONNECT_TIMEOUT_MS";
 export const OPENCODE_CONNECT_TIMEOUT_ENV = "OPENCODE_GEMINI_CONNECT_TIMEOUT_MS";
-export const GZIP_MIN_FRAME_BYTES = 1024;
+export const GZIP_MIN_FRAME_BYTES = 4096;
 export const REQUEST_GZIP_ENV = "GEMINI_REQUEST_GZIP";
 export const OPENCODE_REQUEST_GZIP_ENV = "OPENCODE_GEMINI_REQUEST_GZIP";
 export const DEFAULT_HTTP2_PING_INTERVAL_MS = 15_000;
@@ -64,12 +64,15 @@ export function resolveRequestGzip(requestGzip, env = process.env) {
   }
   for (const key of [REQUEST_GZIP_ENV, OPENCODE_REQUEST_GZIP_ENV]) {
     const raw = env?.[key];
-    if (typeof raw !== "string") continue;
+    if (raw === undefined || raw === null) continue;
+    if (typeof raw !== "string") throw fault("INVALID_REQUEST_GZIP");
     const normalized = raw.trim().toLowerCase();
     if (!normalized) continue;
-    return normalized === "1" || normalized === "true";
+    if (normalized === "1" || normalized === "true" || normalized === "on" || normalized === "yes") return true;
+    if (normalized === "0" || normalized === "false" || normalized === "off" || normalized === "no") return false;
+    throw fault("INVALID_REQUEST_GZIP");
   }
-  return false;
+  return true;
 }
 // Operator override for the keepalive PING cadence. `0` disables periodic PING
 // entirely. Sub-second values and anything above MAX_HTTP2_PING_INTERVAL_MS are
@@ -660,7 +663,10 @@ export function openDirectTurn(
       fail("NATIVE_CONNECTION_FAILED");
     }
   };
-  if (!effectiveRequestGzip) {
+  const hasGzipEligibleFrame =
+    effectiveRequestGzip &&
+    (initial.length >= GZIP_MIN_FRAME_BYTES || metrics.frame2Len >= GZIP_MIN_FRAME_BYTES);
+  if (!hasGzipEligibleFrame) {
     const wire = buildTurnWire(initial, textBytes, metrics);
     initial = null;
     textBytes = null;
