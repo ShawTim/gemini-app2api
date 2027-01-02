@@ -97,6 +97,7 @@ const assets = new Map([
   ["/admin/account-cards.js", "account-cards.js"],
   ["/admin/accounts.js", "accounts.js"],
   ["/admin/requests.js", "requests.js"],
+  ["/admin/ccswitch.js", "ccswitch.js"],
   ["/admin/views.js", "views.js"],
   ["/admin/app.js", "app.js"],
   ["/admin/styles.css", "styles.css"],

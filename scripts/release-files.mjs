@@ -28,6 +28,7 @@ export const GATEWAY_ADMIN_ASSETS = Object.freeze([
   "src/admin-v2/account-cards.js",
   "src/admin-v2/accounts.js",
   "src/admin-v2/requests.js",
+  "src/admin-v2/ccswitch.js",
   "src/admin-v2/views.js",
   "src/admin-v2/app.js",
   "src/admin-v2/styles.css",

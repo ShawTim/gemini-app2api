@@ -154,5 +154,6 @@ export const productTests = Object.freeze([
   'test/gateway-reliability-fixes.test.mjs',
   'test/cross-package-parity-and-demo.test.mjs',
   'test/batch-b-features.test.mjs',
+  'test/ccswitch-deeplink.test.mjs',
   'test/probe-scripts.test.mjs',
 ]);

@@ -143,7 +143,7 @@ src/gateway/app.mjs             (HTTP routes, AdmissionQueue, AccountPool, Conti
 
 ### Admin Console V2 / 管理後台 V2
 
-- **`src/admin-v2/`** (`index.html`, `i18n.js`, `state.js`, `demo.js`, `account-privacy.js`, `account-cards.js`, `accounts.js`, `requests.js`, `views.js`, `app.js`, `styles.css`, `logo.png`): Zero-build static SPA using native browser ES modules served by the gateway at `/admin/` (standalone offline preview via `npm run preview:admin` / `test/browser/server.mjs`). Organizes daily workflows across Accounts (compact 4-row cards in `account-cards.js`, History/Memory/Watermark privacy & subscription controls in `account-privacy.js`, drawer/pool orchestrator in `accounts.js`), Access/Keys, Request Explorer & redacted bug-report export (`requests.js`), and Playground/Diagnostics with EN / `zh-HK` / `zh-CN` i18n and dark/light themes.
+- **`src/admin-v2/`** (`index.html`, `i18n.js`, `state.js`, `demo.js`, `account-privacy.js`, `account-cards.js`, `accounts.js`, `requests.js`, `ccswitch.js`, `views.js`, `app.js`, `styles.css`, `logo.png`): Zero-build static SPA using native browser ES modules served by the gateway at `/admin/` (standalone offline preview via `npm run preview:admin` / `test/browser/server.mjs`). Organizes daily workflows across Accounts (compact 4-row cards in `account-cards.js`, History/Memory/Watermark privacy & subscription controls in `account-privacy.js`, drawer/pool orchestrator in `accounts.js`), Access/Keys & one-click `ccswitch://v1/import` deep-link builders (`ccswitch.js`), Request Explorer & redacted bug-report export (`requests.js`), and Playground/Diagnostics with EN / `zh-HK` / `zh-CN` i18n and dark/light themes.
 
 ---
 
@@ -217,5 +217,5 @@ Standalone zero-dependency stdio MCP server, Gateway Mode client, and Antigravit
 | Inspect prefix-cache hit/miss, eviction, or pre-output fallback | `src/gateway/continuation-cache.mjs`, `src/gateway/continuation-prompt.mjs`, `src/gateway/continuation-turn.mjs`, `src/gateway/request-identity.mjs` |
 | Debug request-triggered conversation auto-delete or human-only Clear ALL | `src/gateway/conversation-auto-cleanup.mjs`, `src/gateway/native-conversation-cleanup.mjs`, `src/gateway/app.mjs` |
 | Change Nano Banana image, Lyria music, or Veo video generation | `src/gateway/native-image-generation.mjs`, `native-music-generation.mjs`, `native-video-generation.mjs` |
-| Update Admin Console V2 UI, i18n, or account/quota views | `src/admin-v2/index.html`, `src/admin-v2/{i18n,state,demo,account-privacy,accounts,views,app}.js`, `src/admin-v2/styles.css` |
+| Update Admin Console V2 UI, i18n, or account/quota views | `src/admin-v2/index.html`, `src/admin-v2/{i18n,state,demo,account-privacy,account-cards,accounts,requests,ccswitch,views,app}.js`, `src/admin-v2/styles.css` |
 | Modify `mcp-gemini-app` tools, MCP App UI, or Antigravity routing | `extensions/mcp/tools*.js`, `extensions/mcp/account-app*.js`, `extensions/mcp/antigravity-routing*.js` |

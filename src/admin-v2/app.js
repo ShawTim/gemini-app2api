@@ -58,6 +58,7 @@ import {
 } from './state.js';
 import { setDemoScenario } from './demo.js';
 import { subscriptionPending, scanAccountStatus } from './account-privacy.js';
+import { ccSwitchKeyImportBox } from './ccswitch.js';
 import {
   quotaPending,
   modelTests,
@@ -638,8 +639,9 @@ function createKey() {
     if (!result.key || !result.id) throw { code: 'INVALID_RESPONSE' };
     const secret = String(result.key);
     const secretNode = el('pre', { id: 'created-key-secret', tabindex: '0', 'aria-label': L('API key secret', 'API 金鑰秘密') }, secret);
-    openDialog(L('API key ready', 'API 金鑰已就緒'), L('Copy this key into your client. You can also copy or reveal it anytime from API keys on this gateway; it is not written to browser storage, diagnostics, URLs or examples.', '請複製此金鑰至你的客戶端。你之後亦可隨時在此閘道的「API 金鑰」頁複製或顯示；金鑰不會寫入瀏覽器儲存、診斷、URL 或範例。'), el('div', { class: 'form-stack' }, DEMO && badge(L('SYNTHETIC DEMO KEY · NOT VALID', '合成示範金鑰 · 無效'), 'amber'), el('div', { class: 'dialog-context' }, el('strong', {}, label)), secretNode, btn([icon('copy'), L('Copy API key', '複製 API 金鑰')], () => copy(secret), { id: 'copy-created-key' }), btn(L('Continue to client setup', '前往客戶端設定'), () => { closeDialog(); goto('models'); }, { id: 'continue-key-setup', class: 'primary' })), null);
-    D.cleanup = () => { secretNode.textContent = ''; }; toast(L('API key created.', '已建立 API 金鑰。'));
+    const ccSwitchBox = !DEMO ? ccSwitchKeyImportBox(secret) : null;
+    openDialog(L('API key ready', 'API 金鑰已就緒'), L('Copy this key into your client. You can also copy or reveal it anytime from API keys on this gateway; it is not written to browser storage, diagnostics, URLs or examples.', '請複製此金鑰至你的客戶端。你之後亦可隨時在此閘道的「API 金鑰」頁複製或顯示；金鑰不會寫入瀏覽器儲存、診斷、URL 或範例。'), el('div', { class: 'form-stack' }, DEMO && badge(L('SYNTHETIC DEMO KEY · NOT VALID', '合成示範金鑰 · 無效'), 'amber'), el('div', { class: 'dialog-context' }, el('strong', {}, label)), secretNode, btn([icon('copy'), L('Copy API key', '複製 API 金鑰')], () => copy(secret), { id: 'copy-created-key' }), ccSwitchBox && ccSwitchBox.node, btn(L('Continue to client setup', '前往客戶端設定'), () => { closeDialog(); goto('models'); }, { id: 'continue-key-setup', class: 'primary' })), null);
+    D.cleanup = () => { secretNode.textContent = ''; ccSwitchBox?.scrub(); }; toast(L('API key created.', '已建立 API 金鑰。'));
     await refresh(); return false;
   });
 }

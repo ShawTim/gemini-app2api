@@ -3275,7 +3275,7 @@ dialog details > summary { cursor: pointer; min-height: 36px; display: list-item
 }
 
 @media (pointer: coarse) {
-  button.compact, button.terms-help, button.history-chip, button.memory-chip, .filter-pill, .lang-option, .preset-tab, [data-page=accounts] .card-controls .account-drawer-trigger {
+  button.compact, .button.compact, button.terms-help, button.history-chip, button.memory-chip, .filter-pill, .lang-option, .preset-tab, [data-page=accounts] .card-controls .account-drawer-trigger {
     min-height: 36px;
     min-width: 36px;
   }
@@ -3297,4 +3297,21 @@ dialog details > summary { cursor: pointer; min-height: 36px; display: list-item
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+.ccswitch-box {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.ccswitch-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ccswitch-link {
+  text-decoration: none;
 }

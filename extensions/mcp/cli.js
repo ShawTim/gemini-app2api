@@ -42,7 +42,7 @@ Usage:
   mcp-gemini-app antigravity-routing disable [--force]  Restore Antigravity config.json and disable Gateway routing
   mcp-gemini-app proxy [--port <n>]                 Run lightweight loopback OpenAI bridge using Direct OAuth
   mcp-gemini-app proxy status                       Check if the local Direct OAuth bridge is running
-  mcp-gemini-app setup [claude|codex|gemini|cursor|antigravity|all]  Print zero-mutation client setup commands
+  mcp-gemini-app setup [claude|codex|gemini|cursor|antigravity|ccswitch|all]  Print zero-mutation client setup commands
   mcp-gemini-app --version       Print version
   mcp-gemini-app --help          Show this help
 
@@ -752,7 +752,7 @@ export async function runMcpCli(
   }
 
   if (command === 'setup') {
-    const validTargets = new Set(['all', 'claude', 'codex', 'gemini', 'cursor', 'antigravity']);
+    const validTargets = new Set(['all', 'claude', 'codex', 'gemini', 'cursor', 'antigravity', 'ccswitch']);
     let target = 'all';
     let targetSet = false;
     let rawProfile = null;
@@ -782,7 +782,7 @@ export async function runMcpCli(
       }
       if (arg.startsWith('-') || targetSet || !validTargets.has(arg.toLowerCase())) {
         stderr.write(
-          `Unknown argument for \`mcp-gemini-app setup\`: ${arg}\nSupported targets: claude, codex, gemini, cursor, antigravity, all\n`,
+          `Unknown argument for \`mcp-gemini-app setup\`: ${arg}\nSupported targets: claude, codex, gemini, cursor, antigravity, ccswitch, all\n`,
         );
         return 2;
       }
@@ -805,6 +805,25 @@ export async function runMcpCli(
       ...(enableYoutube ? ['--enable-youtube'] : []),
     ];
     const shellCmd = `npx ${npxArgs.join(' ')}`;
+    const isWin = env.OS === 'Windows_NT' || process.platform === 'win32';
+    const ccSwitchMcpSpec = isWin
+      ? { type: 'stdio', command: 'cmd', args: ['/c', 'npx', ...npxArgs] }
+      : { type: 'stdio', command: 'npx', args: npxArgs };
+    const ccSwitchConfigB64 = Buffer.from(
+      JSON.stringify({ mcpServers: { 'gemini-app': ccSwitchMcpSpec } }),
+      'utf8',
+    ).toString('base64url');
+    const ccSwitchUrl = `ccswitch://v1/import?${new URLSearchParams([
+      ['resource', 'mcp'],
+      ['apps', 'claude,codex,agy,opencode'],
+      ['enabled', 'true'],
+      ['config', ccSwitchConfigB64],
+    ]).toString()}`;
+    const ccSwitchOpenCmd = isWin
+      ? `Start-Process "${ccSwitchUrl}"\n# cmd.exe: start "" "${ccSwitchUrl}"`
+      : process.platform === 'darwin'
+        ? `open "${ccSwitchUrl}"`
+        : `xdg-open "${ccSwitchUrl}"`;
     const sections = {
       claude: `# Claude Code\nclaude mcp add --scope user gemini-app -- ${shellCmd}`,
       codex: `# Codex CLI\ncodex mcp add gemini-app -- ${shellCmd}`,
@@ -822,6 +841,7 @@ export async function runMcpCli(
         '# Step 2 — In Terminal 2 (while proxy is running), enable Antigravity routing:',
         'npx -y mcp-gemini-app antigravity-routing enable --direct',
       ].join('\n'),
+      ccswitch: `# CC Switch (one-click MCP deep link for Claude Code, Codex, Antigravity & OpenCode)\n${ccSwitchOpenCmd}`,
     };
     const output =
       target === 'all'
@@ -838,6 +858,8 @@ export async function runMcpCli(
             sections.cursor,
             '',
             sections.antigravity,
+            '',
+            sections.ccswitch,
           ].join('\n')
         : sections[target];
     stdout.write(output + '\n');

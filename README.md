@@ -67,9 +67,11 @@ curl -fsS http://127.0.0.1:18989/v1/chat/completions \
 Already happy with Claude Code, Codex, Cursor, or Antigravity as your main coder? Add **Nano Banana** image gen/edit, **Lyria 3.5** music, **Veo** MP4/GIF video & I2V, Google Search, and native PDF/media reading via your existing Gemini subscription in one command:
 
 ```sh
-# Sign in once, then attach to Claude Code (or run `npx -y mcp-gemini-app setup` for Codex / Cursor / Gemini CLI recipes)
+# Sign in once, then attach to Claude Code (or run `npx -y mcp-gemini-app setup` for Codex / Cursor / CC Switch / Gemini CLI recipes)
 npx -y mcp-gemini-app login
 claude mcp add gemini-app -- npx -y mcp-gemini-app
+# Or print the CC Switch one-click import command (Claude Code + Codex + Antigravity + OpenCode):
+npx -y mcp-gemini-app setup ccswitch
 ```
 
 ### Path A — Standalone Native Plugins, MCP & CLI (No Server Required)

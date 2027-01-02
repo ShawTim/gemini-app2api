@@ -67,9 +67,11 @@ curl -fsS http://127.0.0.1:18989/v1/chat/completions \
 已經慣用 Claude Code、Codex、Cursor 或 Antigravity 寫碼？一行指令即可為現有工具掛上 **Nano Banana** 生圖／改圖、**Lyria 3.5** 音樂、**Veo** MP4/GIF 影片及圖生片、Google 搜尋與原生 PDF／媒體閱讀：
 
 ```sh
-# 登入一次，再掛載至 Claude Code（或執行 `npx -y mcp-gemini-app setup` 印出 Codex / Cursor / Gemini CLI 指令）
+# 登入一次，再掛載至 Claude Code（或執行 `npx -y mcp-gemini-app setup` 印出 Codex / Cursor / CC Switch / Gemini CLI 指令）
 npx -y mcp-gemini-app login
 claude mcp add gemini-app -- npx -y mcp-gemini-app
+# 或印出 CC Switch 一鍵匯入指令（同時啟用 Claude Code + Codex + Antigravity + OpenCode）：
+npx -y mcp-gemini-app setup ccswitch
 ```
 
 ### 路線 A — 獨立原生插件、MCP 與 CLI（免啟動閘道伺服器）
